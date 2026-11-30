@@ -8,6 +8,9 @@ export const DOC_TYPES: Record<DocType, { label: string; short: string; tone: st
   adjust:   { label: "স্টক সমন্বয়", short: "সমন্বয়", tone: "adj",  icon: "scale",  help: "গণনার পার্থক্য, নষ্ট বা হারানো কপি (+/−)" },
 };
 export const DOC_TYPE_KEYS = Object.keys(DOC_TYPES) as DocType[];
+/** চালান নম্বরের উপসর্গ — ডেটাবেসের write_document ফাংশনের সাথে মিল রাখতে হবে */
+export const DOC_PREFIX: Record<DocType, string> = { receive: "RCV", dispatch: "INV", return: "RTN", transfer: "TRF", adjust: "ADJ" };
+export const formatDocNo = (type: DocType, year: number, seq: number) => `${DOC_PREFIX[type]}-${year}-${String(seq).padStart(5, "0")}`;
 export const isDocType = (v: unknown): v is DocType => typeof v === "string" && v in DOC_TYPES;
 
 export const LOCATION_KINDS: Record<string, string> = {

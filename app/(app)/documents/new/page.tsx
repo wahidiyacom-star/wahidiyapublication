@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { isoDate } from "@/lib/format";
 import { bookOptions, locationOptions, partyOptions } from "@/lib/queries";
-import { DOC_TYPES, DOC_TYPE_KEYS, isDocType, sp, type SearchParams } from "@/lib/constants";
+import { DOC_TYPES, DOC_TYPE_KEYS, formatDocNo, isDocType, sp, type SearchParams } from "@/lib/constants";
 import { DocumentForm } from "./DocumentForm";
 
 export const metadata = { title: "নতুন চালান" };
@@ -24,10 +24,14 @@ export default async function NewDocument({ searchParams }: { searchParams: Sear
   const type = isDocType(raw) ? raw : "dispatch";
   const initialBook = Number(sp(s.book)) || null;
   const initialParty = Number(sp(s.party)) || 0;
-  const [books, locations, parties, stock] = await Promise.all([
+  const year = Number(isoDate().slice(0, 4));
+  const [books, locations, parties, stock, counter] = await Promise.all([
     bookOptions(), locationOptions(), partyOptions(),
     query<{ b: number; l: number; q: number }>(`select book_id as b, location_id as l, qty as q from stock_balance where qty <> 0`),
+    query<{ last: number }>(`select last from doc_counters where type = $1 and yr = $2`, [type, year]),
   ]);
+  // পরের চালান নম্বর (সেভ করার মুহূর্তে চূড়ান্ত হয়; একই সময়ে অন্য কেউ সেভ করলে পরের নম্বর পাবে)
+  const nextNo = formatDocNo(type, year, (counter[0]?.last ?? 0) + 1);
 
   return (
     <>
@@ -57,7 +61,7 @@ export default async function NewDocument({ searchParams }: { searchParams: Sear
         </section>
       ) : (
         <DocumentForm key={type} type={type} books={books} locations={locations} parties={parties}
-          stock={stock} initialBook={initialBook} initialParty={initialParty} today={isoDate()} />
+          stock={stock} initialBook={initialBook} initialParty={initialParty} today={isoDate()} nextNo={nextNo} />
       )}
     </>
   );

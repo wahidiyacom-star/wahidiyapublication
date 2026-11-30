@@ -41,8 +41,11 @@ export default async function EditDocument({ params }: { params: Promise<{ id: s
     bookOptions(bookIds), locationOptions(locIds), partyOptions(d.party_id ? [d.party_id] : []),
     // এই চালানটি বাদ দিয়ে মজুদ — এডিটের সময় "মজুদ" কলামে আসল প্রাপ্যতা দেখাতে
     query<{ b: number; l: number; q: number }>(
-      `select book_id as b, location_id as l, sum(delta)::int as q
-         from stock_moves where document_id <> $1 group by 1, 2 having sum(delta) <> 0`, [id]),
+      `select b, l, sum(q)::int as q from (
+         select book_id as b, location_id as l, qty as q from stock_levels
+         union all
+         select book_id, location_id, -delta from stock_moves where document_id = $1
+       ) x group by 1, 2 having sum(q) <> 0`, [id]),
   ]);
 
   return (

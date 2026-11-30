@@ -63,10 +63,15 @@ export async function bookOptions(include: number[] = []) {
   return query<BookOption>(
     `select b.id, b.title, b.author, b.isbn, b.mrp::float8 as mrp, b.cost::float8 as cost, b.producer_id,
             b.sale_rate::float8 as sale_rate,
-            coalesce((select l.unit_price from document_lines l join documents d on d.id = l.document_id
-                       where l.book_id = b.id and d.type = 'receive' and d.status = 'posted' and l.unit_price > 0
-                       order by d.doc_date desc, d.id desc limit 1), b.cost)::float8 as stock_price
-       from books b where b.active or b.id = any($1::int[]) order by b.title`,
+            coalesce(lr.unit_price, b.cost)::float8 as stock_price
+       from books b
+       left join (
+         select distinct on (l.book_id) l.book_id, l.unit_price
+           from documents d join document_lines l on l.document_id = d.id
+          where d.type = 'receive' and d.status = 'posted' and l.unit_price > 0
+          order by l.book_id, d.doc_date desc, d.id desc
+       ) lr on lr.book_id = b.id
+      where b.active or b.id = any($1::int[]) order by b.title`,
     [include],
   );
 }
@@ -97,23 +102,29 @@ export type ProducerBook = {
 /** উৎপাদকের প্রতিটি বই: গৃহীত, মজুদ, অন্যদের কাছে নিট বিক্রি, উৎপাদকের নিজের নেওয়া (ফেরত বাদে) */
 export async function producerBooks(producerId: number) {
   return query<ProducerBook>(
-    `select b.id, b.title, b.cost::float8 as cost,
-            coalesce((select sum(qty) from stock_balance s where s.book_id = b.id), 0)::int as stock,
-            coalesce((select sum(l2.qty) from document_lines l2 join documents d2 on d2.id = l2.document_id
-                       where l2.book_id = b.id and d2.status = 'posted' and d2.type = 'receive'), 0)::int as received,
-            coalesce(sum(case d.type when 'dispatch' then l.qty else -l.qty end)
-                     filter (where d.id is not null and d.party_id is distinct from $1::int), 0)::int as other_copies,
-            coalesce(sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.sale_price)
-                     filter (where d.id is not null and d.party_id is distinct from $1::int), 0)::float8 as other_value,
-            coalesce(sum(case d.type when 'dispatch' then l.qty else -l.qty end)
-                     filter (where d.id is not null and d.party_id = $1::int), 0)::int as own_copies,
-            coalesce(sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.sale_price)
-                     filter (where d.id is not null and d.party_id = $1::int), 0)::float8 as own_value
-       from books b
-       left join document_lines l on l.book_id = b.id
-       left join documents d on d.id = l.document_id and d.status = 'posted' and d.type in ('dispatch','return')
-      where b.producer_id = $1::int
-      group by b.id order by b.title`,
+    `with pb as (select id, title, cost from books where producer_id = $1::int),
+     mv as (
+       select l.book_id,
+              sum(l.qty) filter (where d.type = 'receive') as received,
+              sum(case d.type when 'dispatch' then l.qty else -l.qty end)
+                filter (where d.type in ('dispatch','return') and d.party_id is distinct from $1::int) as other_copies,
+              sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.sale_price)
+                filter (where d.type in ('dispatch','return') and d.party_id is distinct from $1::int) as other_value,
+              sum(case d.type when 'dispatch' then l.qty else -l.qty end)
+                filter (where d.type in ('dispatch','return') and d.party_id = $1::int) as own_copies,
+              sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.sale_price)
+                filter (where d.type in ('dispatch','return') and d.party_id = $1::int) as own_value
+         from document_lines l join documents d on d.id = l.document_id
+        where d.status = 'posted' and l.book_id in (select id from pb)
+        group by l.book_id
+     ),
+     st as (select book_id, sum(qty) as qty from stock_levels where book_id in (select id from pb) group by 1)
+     select pb.id, pb.title, pb.cost::float8 as cost,
+            coalesce(st.qty, 0)::int as stock, coalesce(mv.received, 0)::int as received,
+            coalesce(mv.other_copies, 0)::int as other_copies, coalesce(mv.other_value, 0)::float8 as other_value,
+            coalesce(mv.own_copies, 0)::int as own_copies, coalesce(mv.own_value, 0)::float8 as own_value
+       from pb left join mv on mv.book_id = pb.id left join st on st.book_id = pb.id
+      order by pb.title`,
     [producerId],
   );
 }

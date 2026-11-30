@@ -18,16 +18,20 @@ export default async function Parties({ searchParams }: { searchParams: SearchPa
   if (q) { params.push(`%${q}%`); where.push(`(p.name ilike $${params.length} or p.phone ilike $${params.length})`); }
   if (kind) { params.push(kind); where.push(`p.kind = $${params.length}`); }
   const rows = await query<{ id: number; name: string; kind: string; phone: string | null; default_discount: number; active: boolean; sales: number; copies: number; last_date: string | null }>(
-    `select p.id, p.name, p.kind, p.phone, p.default_discount::float8 as default_discount, p.active,
-            coalesce(sum((case when d.type = 'dispatch' then 1 when d.type = 'return' then -1 else 0 end)
-                         * l.qty * l.sale_price), 0)::float8 as sales,
-            coalesce(sum(case when d.type = 'dispatch' then l.qty when d.type = 'return' then -l.qty else 0 end), 0)::int as copies,
-            max(d.doc_date) as last_date
-       from parties p
-       left join documents d on d.party_id = p.id and d.status = 'posted'
-       left join document_lines l on l.document_id = d.id
+    `with t as (
+       select d.party_id,
+              sum((case d.type when 'dispatch' then 1 when 'return' then -1 else 0 end) * l.qty * l.sale_price) as sales,
+              sum(case d.type when 'dispatch' then l.qty when 'return' then -l.qty else 0 end) as copies,
+              max(d.doc_date) as last_date
+         from documents d join document_lines l on l.document_id = d.id
+        where d.status = 'posted' and d.party_id is not null
+        group by d.party_id
+     )
+     select p.id, p.name, p.kind, p.phone, p.default_discount::float8 as default_discount, p.active,
+            coalesce(t.sales, 0)::float8 as sales, coalesce(t.copies, 0)::int as copies, t.last_date
+       from parties p left join t on t.party_id = p.id
       where ${where.join(" and ")}
-      group by p.id order by p.name limit 500`, params);
+      order by p.name limit 500`, params);
 
   return (
     <>

@@ -13,6 +13,10 @@ type Party = { id: number; name: string; kind: string; default_discount: number 
 /** price = মুদ্রিত মূল্য, disc = ছাড় %, sale = বিক্রয় মূল্য (প্রতি কপি)। disc ও sale একে অপরের সাথে মিলে থাকে। */
 type Line = { key: number; bookId: number; qty: string; price: string; disc: string; sale: string; producerRate: boolean };
 
+const REF_LABEL: Record<DocType, string> = {
+  receive: "প্রেসের বিল নং", dispatch: "পার্টির অর্ডার নং", return: "ফেরত স্লিপ নং", transfer: "রেফারেন্স", adjust: "রেফারেন্স",
+};
+
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const fmt = (n: number) => (Number.isFinite(n) ? String(r2(n)) : "0");
 /** ছাড় % থেকে বিক্রয় মূল্য */
@@ -30,11 +34,13 @@ export type DocInitial = {
   lines: { book_id: number; qty: number; unit_price: number; discount_pct: number; sale_price: number }[];
 };
 
-export function DocumentForm({ type, books, locations, parties, stock, initialBook, initialParty = 0, today, initial }: {
+export function DocumentForm({ type, books, locations, parties, stock, initialBook, initialParty = 0, today, initial, nextNo }: {
   type: DocType; books: BookOption[]; locations: Loc[]; parties: Party[];
   stock: { b: number; l: number; q: number }[]; initialBook: number | null; initialParty?: number; today: string;
   /** দেওয়া থাকলে ফর্মটি এডিট মোডে চলে */
   initial?: DocInitial;
+  /** নতুন চালানের সম্ভাব্য নম্বর (দেখানোর জন্য) */
+  nextNo?: string;
 }) {
   const editing = Boolean(initial);
   const [state, run, pending] = useActionState(initial ? updateDocument.bind(null, initial.id) : createDocument, {});
@@ -203,13 +209,20 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                   {sameLoc && <p className="hint" style={{ color: "var(--danger)" }}>দুটি আলাদা লোকেশন বেছে নিন</p>}
                 </div>
               )}
-              <div className="field col-3">
+              <div className="field col-4">
+                <label htmlFor="docno">চালান নং</label>
+                <input className="input mono" id="docno" value={initial?.doc_no ?? nextNo ?? ""} readOnly tabIndex={-1}
+                  style={{ background: "var(--surface-2)", color: "var(--text-2)" }} aria-describedby="docno-hint" />
+                <p className="hint" id="docno-hint">{initial ? "নম্বর বদলায় না" : "সেভ করলে নিজে থেকে বসবে"}</p>
+              </div>
+              <div className="field col-4">
                 <label htmlFor="date">তারিখ<span className="req">*</span></label>
                 <input className="input" id="date" type="date" value={docDate} onChange={(e) => setDocDate(e.target.value)} required />
               </div>
-              <div className="field col-3">
-                <label htmlFor="ref">{type === "receive" ? "প্রেসের বিল নং" : "রেফারেন্স / অর্ডার নং"}</label>
+              <div className="field col-4">
+                <label htmlFor="ref">{REF_LABEL[type]} <span className="muted small">(ঐচ্ছিক)</span></label>
                 <input className="input" id="ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} />
+                <p className="hint">অন্য পক্ষের কাগজের নম্বর, থাকলে</p>
               </div>
               <div className="field col-12">
                 <label htmlFor="note">{type === "adjust" ? "সমন্বয়ের কারণ" : "নোট"}</label>
