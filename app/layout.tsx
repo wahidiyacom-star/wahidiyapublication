@@ -11,8 +11,6 @@ const latin = Inter({ subsets: ["latin"], variable: "--font-latin", display: "sw
 // ব্রাউজার ট্যাবের শিরোনামে প্রতিষ্ঠানের নাম (সেটিংস → প্রতিষ্ঠানের প্রোফাইল থেকে)
 export async function generateMetadata(): Promise<Metadata> {
   const org = await getOrg();
-  const trimmedTitle = org.displayName.trim();
-  const shortTitle = trimmedTitle.length <= 12 ? trimmedTitle : "বইঘর";
   return {
     title: { default: `${org.displayName} — স্টক ম্যানেজমেন্ট`, template: `%s · ${org.displayName}` },
     description: "বই, মুদ্রণ, চালান, ফেরত ও স্টক ব্যবস্থাপনা",
@@ -20,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
     appleWebApp: {
       capable: true,
       statusBarStyle: "default",
-      title: shortTitle,
+      title: "At-Turath",
     },
     icons: {
       icon: [

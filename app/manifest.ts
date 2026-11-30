@@ -1,26 +1,11 @@
 import type { MetadataRoute } from "next";
-import { getOrg } from "@/lib/org";
 
-export const dynamic = "force-dynamic";
-
-export default async function manifest(): Promise<MetadataRoute.Manifest> {
-  let orgName = "বইঘর";
-  try {
-    const org = await getOrg();
-    if (org.name) orgName = org.name;
-    else if (process.env.PUBLISHER_NAME) orgName = process.env.PUBLISHER_NAME;
-  } catch {
-    // fallback to default
-  }
-
-  const trimmed = orgName.trim();
-  const shortName = trimmed.length <= 12 ? trimmed : "বইঘর";
-
+export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: `${orgName} — স্টক ম্যানেজমেন্ট`,
-    short_name: shortName,
-    description: "বই, মুদ্রণ, চালান, ফেরত ও স্টক ব্যবস্থাপনা",
+    name: "At-Turath",
+    short_name: "At-Turath",
+    description: "আত-তুরাস ফাউন্ডেশন — বই, মুদ্রণ, চালান, ফেরত ও স্টক ব্যবস্থাপনা",
     start_url: "/",
     scope: "/",
     display: "standalone",
