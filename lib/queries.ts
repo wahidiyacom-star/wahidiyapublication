@@ -4,6 +4,8 @@ export type DocRow = {
   id: number; doc_no: string; type: string; doc_date: string; status: string;
   party: string | null; from_name: string | null; to_name: string | null;
   reference: string | null; copies: number; amount: number;
+  /** বিক্রয়/গ্রহণ চালানে বাকি (পার্টির হিসাবে); null = প্রযোজ্য নয় */
+  due: number | null; on_account: boolean; party_id: number | null;
 };
 
 /** চালানের তালিকা — ফিল্টারসহ। where-অংশ প্যারামিটারাইজড। */
@@ -24,21 +26,27 @@ export async function listDocuments(opts: {
   const w = where.join(" and ");
   const [rows, count] = await Promise.all([
     query<DocRow>(
-      `select d.id, d.doc_no, d.type, d.doc_date, d.status, d.reference,
-              p.name as party, fl.name as from_name, tl.name as to_name,
-              coalesce(t.copies, 0)::int as copies, (coalesce(t.amount, 0) + coalesce(c.charges, 0))::float8 as amount
-         from documents d
-         left join parties p on p.id = d.party_id
-         left join locations fl on fl.id = d.from_location_id
-         left join locations tl on tl.id = d.to_location_id
+      `with pg as (
+         select d.id, d.doc_no, d.type, d.doc_date, d.status, d.reference, d.party_id, d.on_account,
+                d.from_location_id, d.to_location_id, p.name as party
+           from documents d left join parties p on p.id = d.party_id
+          where ${w}
+          order by d.doc_date desc, d.id desc
+          limit ${Number(opts.limit) | 0} offset ${Number(opts.offset) | 0}
+       )
+       select pg.id, pg.doc_no, pg.type, pg.doc_date, pg.status, pg.reference, pg.party, pg.on_account,
+              fl.name as from_name, tl.name as to_name,
+              coalesce(t.copies, 0)::int as copies, (coalesce(t.amount, 0) + coalesce(c.charges, 0))::float8 as amount,
+              pg.party_id, null::float8 as due
+         from pg
+         left join locations fl on fl.id = pg.from_location_id
+         left join locations tl on tl.id = pg.to_location_id
          left join lateral (
            select sum(abs(qty)) as copies, sum(qty * sale_price) as amount
-             from document_lines where document_id = d.id
+             from document_lines where document_id = pg.id
          ) t on true
-         left join lateral (select sum(amount) as charges from document_charges where document_id = d.id) c on true
-        where ${w}
-        order by d.doc_date desc, d.id desc
-        limit ${Number(opts.limit) | 0} offset ${Number(opts.offset) | 0}`,
+         left join lateral (select sum(amount) as charges from document_charges where document_id = pg.id) c on true
+        order by pg.doc_date desc, pg.id desc`,
       params,
     ),
     query<{ n: number }>(
@@ -46,6 +54,15 @@ export async function listDocuments(opts: {
       params,
     ),
   ]);
+  // পরিশোধ অবস্থা: শুধু এই পাতার পার্টিগুলোর জন্য হিসাব (party_id অ্যারে দিলে দ্রুত হয়)
+  const partyIds = [...new Set(rows.map((r) => r.party_id).filter((x): x is number => !!x))];
+  if (partyIds.length) {
+    const st = await query<{ id: number; due: number }>(
+      `select id, due::float8 as due from invoice_status where party_id = any($1::int[]) and id = any($2::int[])`,
+      [partyIds, rows.map((r) => r.id)]);
+    const m = new Map(st.map((x) => [x.id, x.due]));
+    for (const r of rows) r.due = m.get(r.id) ?? null;
+  }
   return { rows, total: count[0]?.n ?? 0 };
 }
 
@@ -100,6 +117,7 @@ export async function partyOptions(include: number[] = []) {
 export type ProducerBook = {
   id: number; title: string; cost: number; stock: number; received: number;
   other_copies: number; other_value: number; own_copies: number; own_value: number;
+  gift_copies: number; consign: number;
 };
 
 /** উৎপাদকের প্রতিটি বই: গৃহীত, মজুদ, অন্যদের কাছে নিট বিক্রি, উৎপাদকের নিজের নেওয়া (ফেরত বাদে) */
@@ -116,7 +134,10 @@ export async function producerBooks(producerId: number) {
               sum(case d.type when 'dispatch' then l.qty else -l.qty end)
                 filter (where d.type in ('dispatch','return') and d.party_id = $1::int) as own_copies,
               sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.sale_price)
-                filter (where d.type in ('dispatch','return') and d.party_id = $1::int) as own_value
+                filter (where d.type in ('dispatch','return') and d.party_id = $1::int) as own_value,
+              sum(l.qty) filter (where d.type = 'gift') as gift_copies,
+              sum((case when d.type = 'return' then -1 else 1 end) * l.qty * l.producer_rate)
+                filter (where l.producer_id = $1::int and d.type in ('dispatch','return','gift')) as consign
          from document_lines l join documents d on d.id = l.document_id
         where d.status = 'posted' and l.book_id in (select id from pb)
         group by l.book_id
@@ -125,7 +146,8 @@ export async function producerBooks(producerId: number) {
      select pb.id, pb.title, pb.cost::float8 as cost,
             coalesce(st.qty, 0)::int as stock, coalesce(mv.received, 0)::int as received,
             coalesce(mv.other_copies, 0)::int as other_copies, coalesce(mv.other_value, 0)::float8 as other_value,
-            coalesce(mv.own_copies, 0)::int as own_copies, coalesce(mv.own_value, 0)::float8 as own_value
+            coalesce(mv.own_copies, 0)::int as own_copies, coalesce(mv.own_value, 0)::float8 as own_value,
+            coalesce(mv.gift_copies, 0)::int as gift_copies, coalesce(mv.consign, 0)::float8 as consign
        from pb left join mv on mv.book_id = pb.id left join st on st.book_id = pb.id
       order by pb.title`,
     [producerId],

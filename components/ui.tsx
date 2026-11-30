@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 import { DOC_TYPES, isDocType } from "@/lib/constants";
-import { num } from "@/lib/format";
+import { num, tk } from "@/lib/format";
 
 export function PageHeader({
   title, sub, crumbs, actions,
@@ -30,6 +30,15 @@ export function PageHeader({
 export function TypeBadge({ type }: { type: string }) {
   const t = isDocType(type) ? DOC_TYPES[type] : null;
   return <span className={`badge tone-${t?.tone ?? "neutral"}`}>{t?.short ?? type}</span>;
+}
+
+/** চালানের পরিশোধ অবস্থা: পরিশোধিত / আংশিক / বাকি */
+export function PayBadge({ d }: { d: { status: string; on_account: boolean; due: number | null; amount: number; type: string } }) {
+  if (d.status === "void" || !d.on_account || (d.type !== "dispatch" && d.type !== "receive") || !(d.amount > 0)) return <span className="muted">—</span>;
+  const due = d.due ?? 0;
+  if (due <= 0.004) return <span className="badge tone-ok">পরিশোধিত</span>;
+  if (due < d.amount - 0.004) return <span className="badge tone-warn">আংশিক · {tk(due)}</span>;
+  return <span className="badge tone-danger">বাকি</span>;
 }
 
 export function StockBadge({ qty, reorder }: { qty: number; reorder: number }) {

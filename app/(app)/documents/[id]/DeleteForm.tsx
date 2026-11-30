@@ -18,7 +18,7 @@ export function DeleteForm({ action, docNo }: { action: (s: FormState, f: FormDa
     <ActionForm action={action}>
       <div className="stack" style={{ gap: 10 }}>
         <div className="alert alert-error" style={{ margin: 0 }}>
-          <Icon name="alert" size={17} /><span><b>{docNo}</b> স্থায়ীভাবে মুছে যাবে এবং স্টক থেকে এর প্রভাব সরে যাবে। এটি ফেরানো যায় না।</span>
+          <Icon name="alert" size={17} /><span><b>{docNo}</b> স্থায়ীভাবে মুছে যাবে, স্টক ও পার্টির হিসাব থেকে এর প্রভাব সরে যাবে, আর চালানের সাথে লেখা আদায়/পরিশোধও মুছে যাবে। এটি ফেরানো যায় না।</span>
         </div>
         <div className="field">
           <label htmlFor="del_reason">মোছার কারণ</label>

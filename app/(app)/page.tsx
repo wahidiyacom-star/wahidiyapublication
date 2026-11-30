@@ -11,7 +11,7 @@ export const metadata = { title: "ড্যাশবোর্ড" };
 
 export default async function Dashboard() {
   const user = await requireUser();
-  const [kpi, months, low, top, locs, recent] = await Promise.all([
+  const [kpi, months, low, top, locs, recent, money] = await Promise.all([
     query<{ titles: number; copies: number; cost_value: number; mrp_value: number; low_count: number }>(`
       select (select count(*)::int from books where active) as titles,
              coalesce((select sum(qty) from stock_balance), 0)::int as copies,
@@ -58,7 +58,15 @@ export default async function Dashboard() {
         left join books b on b.id = s.book_id
        where lo.active group by lo.id order by copies desc`),
     listDocuments({ limit: 7, offset: 0 }),
+    query<{ receivable: number; payable: number; month_in: number; due_parties: number }>(`
+      select coalesce(sum(balance) filter (where balance > 0), 0)::float8 as receivable,
+             coalesce(-sum(balance) filter (where balance < 0), 0)::float8 as payable,
+             (count(*) filter (where balance > 0))::int as due_parties,
+             (select coalesce(sum(amount), 0) from payments
+               where direction = 'in' and pay_date >= date_trunc('month', now() at time zone 'Asia/Dhaka')::date)::float8 as month_in
+        from party_balances`),
   ]);
+  const m = money[0];
 
   const k = kpi[0];
   // গত ৬ মাস, ফাঁকা মাসগুলো শূন্য দিয়ে
@@ -83,6 +91,7 @@ export default async function Dashboard() {
         title={`${greet}, ${user.name.split(" ")[0]}`}
         sub={<>এ মাসে নিট <b>{num(cur.sold)}</b> কপি বিক্রি হয়েছে{k.low_count > 0 ? <> · <b>{num(k.low_count)}</b>টি বই রি-অর্ডার লেভেলে</> : null}।</>}
         actions={<>
+          <Link className="btn" href="/payments/new?dir=in"><Icon name="wallet" size={16} />আদায়</Link>
           <Link className="btn" href="/documents/new?type=receive"><Icon name="inbox" size={16} />মুদ্রণ গ্রহণ</Link>
           <Link className="btn btn-primary" href="/documents/new?type=dispatch"><Icon name="plus" size={16} />নতুন বিক্রয় চালান</Link>
         </>}
@@ -109,6 +118,16 @@ export default async function Dashboard() {
               </span>
             )}
           </div>
+        </div>
+        <div className="card stat">
+          <div className="label"><Icon name="wallet" size={15} />বাজারে পাওনা</div>
+          <div className="value">{tk(m?.receivable)}</div>
+          <div className="foot">{num(m?.due_parties ?? 0)} পার্টির কাছে · এ মাসে আদায় {tk(m?.month_in)} · <Link className="link" href="/reports?r=dues">তালিকা</Link></div>
+        </div>
+        <div className="card stat">
+          <div className="label"><Icon name="send" size={15} />দেনা (প্রেস ও উৎপাদক)</div>
+          <div className="value">{tk(m?.payable)}</div>
+          <div className="foot"><Link className="link" href="/payments/new?dir=out">পরিশোধ লিখুন →</Link></div>
         </div>
         <div className={`card stat ${k.low_count > 0 ? "is-alert" : ""}`}>
           <div className="label"><Icon name="alert" size={15} />রি-অর্ডার দরকার</div>

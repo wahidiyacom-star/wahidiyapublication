@@ -7,8 +7,8 @@ import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { date, num, tk } from "@/lib/format";
 import { locationOptions, producerOptions } from "@/lib/queries";
-import { defaultRange, partyReport, salesReport, stockReport } from "@/lib/reports";
-import { PARTY_KINDS, sp, type SearchParams } from "@/lib/constants";
+import { defaultRange, duesReport, giftsReport, partyReport, paymentsReport, salesReport, stockReport } from "@/lib/reports";
+import { PARTY_KINDS, PAY_METHODS, balanceLabel, sp, type SearchParams } from "@/lib/constants";
 
 export const metadata = { title: "রিপোর্ট" };
 
@@ -16,6 +16,9 @@ const TABS = [
   { key: "stock", label: "স্টক রিপোর্ট" },
   { key: "sales", label: "বইভিত্তিক বিক্রয়" },
   { key: "parties", label: "পার্টিভিত্তিক বিক্রয়" },
+  { key: "dues", label: "বকেয়া" },
+  { key: "payments", label: "আদায় ও পরিশোধ" },
+  { key: "gifts", label: "উপহার" },
 ];
 
 export default async function Reports({ searchParams }: { searchParams: SearchParams }) {
@@ -41,7 +44,12 @@ export default async function Reports({ searchParams }: { searchParams: SearchPa
           {TABS.map((t) => <Link key={t.key} href={`/reports?r=${t.key}`} aria-current={r === t.key ? "page" : undefined}>{t.label}</Link>)}
         </nav>
       </div>
-      {r === "stock" ? <StockTab location={location} cat={cat} producer={producer} /> : r === "sales" ? <SalesTab from={from} to={to} producer={producer} /> : <PartiesTab from={from} to={to} />}
+      {r === "stock" ? <StockTab location={location} cat={cat} producer={producer} />
+        : r === "sales" ? <SalesTab from={from} to={to} producer={producer} />
+        : r === "dues" ? <DuesTab />
+        : r === "payments" ? <PaymentsTab from={from} to={to} />
+        : r === "gifts" ? <GiftsTab from={from} to={to} />
+        : <PartiesTab from={from} to={to} />}
     </>
   );
 }
@@ -188,5 +196,120 @@ function ProducerSelect({ producers, value }: { producers: { id: number; name: s
       <option value="">সব উৎপাদক</option>
       {producers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
     </AutoSubmitSelect>
+  );
+}
+
+async function DuesTab() {
+  const rows = await duesReport();
+  const rec = rows.filter((r) => r.balance > 0), pay = rows.filter((r) => r.balance < 0);
+  const sum = (a: typeof rows) => a.reduce((x, r) => x + Math.abs(r.balance), 0);
+  const table = (list: typeof rows, title: string, dir: "in" | "out") => (
+    <section className="card" style={{ marginBottom: 18 }}>
+      <div className="card-head"><div><h2>{title}</h2><p>মোট {tk(sum(list))} · {num(list.length)} পার্টি</p></div></div>
+      {list.length === 0 ? <Empty icon="check" title="কিছু নেই" /> : (
+        <div className="table-wrap">
+          <table className="responsive">
+            <thead><tr><th>পার্টি</th><th>ফোন</th><th>সবচেয়ে পুরনো বাকি</th><th>শেষ লেনদেন</th><th className="num">পরিমাণ</th><th /></tr></thead>
+            <tbody>
+              {list.map((r) => (
+                <tr key={r.id}>
+                  <td className="full"><Link className="row-link" href={`/parties/${r.id}#ledger`}><div className="title">{r.name}</div><div className="meta">{PARTY_KINDS[r.kind]}</div></Link></td>
+                  <td className="mono hide-sm">{r.phone ?? "—"}</td>
+                  <td className="nowrap hide-sm">{date(r.oldest)}</td>
+                  <td className="nowrap hide-sm">{date(r.last_pay)}</td>
+                  <td className="num"><b>{tk(Math.abs(r.balance))}</b></td>
+                  <td className="num"><Link className="btn btn-sm" href={`/payments/new?dir=${dir}&party=${r.id}`}>{dir === "in" ? "আদায়" : "পরিশোধ"}</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+  return (
+    <>
+      {table(rec, "পাওনা — পার্টির কাছে আমাদের টাকা", "in")}
+      {table(pay, "দেনা — পার্টিকে আমাদের দিতে হবে", "out")}
+      <p className="hint">{balanceLabel(1)}: বিক্রয়, ফেরত, আদায় ও মওকুফের পর বাকি। উৎপাদকের দেনা = তাঁদের যে বই অন্যের কাছে বিক্রি বা উপহার হয়েছে, তার গুদামজাত মূল্য, পরিশোধ বাদে।</p>
+    </>
+  );
+}
+
+async function PaymentsTab({ from, to }: { from: string; to: string }) {
+  const rows = await paymentsReport(from, to);
+  const t = rows.reduce((a, r) => {
+    if (r.direction === "in") { a.in += r.amount; a.inW += r.waiver; } else { a.out += r.amount; a.outW += r.waiver; }
+    a.by[r.method] = (a.by[r.method] ?? 0) + (r.direction === "in" ? r.amount : -r.amount);
+    return a;
+  }, { in: 0, inW: 0, out: 0, outW: 0, by: {} as Record<string, number> });
+  return (
+    <>
+      <div className="stats">
+        <div className="card stat"><div className="label">আদায়</div><div className="value">{tk(t.in)}</div><div className="foot">মওকুফ {tk(t.inW)}</div></div>
+        <div className="card stat"><div className="label">পরিশোধ</div><div className="value">{tk(t.out)}</div><div className="foot">পার্টির মওকুফ {tk(t.outW)}</div></div>
+        <div className="card stat"><div className="label">নিট নগদ প্রবাহ</div><div className="value">{tk(t.in - t.out)}</div>
+          <div className="foot">{Object.entries(t.by).map(([k, v]) => `${PAY_METHODS[k] ?? k} ${tk(v)}`).join(" · ") || "—"}</div></div>
+      </div>
+      <section className="card">
+        <RangeForm r="payments" from={from} to={to} />
+        {rows.length === 0 ? <Empty icon="wallet" title="এই সময়ে কোনো আদায় বা পরিশোধ নেই" /> : (
+          <div className="table-wrap">
+            <table className="responsive">
+              <thead><tr><th>রসিদ</th><th>তারিখ</th><th>ধরন</th><th>পার্টি</th><th>মাধ্যম</th><th className="num">টাকা</th><th className="num">মওকুফ</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td><Link className="link mono" href={`/payments/${r.id}`}>{r.pay_no}</Link></td>
+                    <td className="nowrap">{date(r.pay_date)}</td>
+                    <td><span className={`badge ${r.direction === "in" ? "tone-in" : "tone-out"}`}>{r.direction === "in" ? "আদায়" : "পরিশোধ"}</span></td>
+                    <td className="full">{r.party}</td>
+                    <td className="hide-sm">{PAY_METHODS[r.method] ?? r.method}</td>
+                    <td className="num"><b>{tk(r.amount)}</b></td>
+                    <td className="num hide-sm">{r.waiver ? tk(r.waiver) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+async function GiftsTab({ from, to }: { from: string; to: string }) {
+  const rows = await giftsReport(from, to);
+  const t = rows.reduce((a, r) => ({ copies: a.copies + r.copies, mrp: a.mrp + r.mrp_value, cost: a.cost + r.cost_value }), { copies: 0, mrp: 0, cost: 0 });
+  return (
+    <>
+      <div className="stats">
+        <div className="card stat"><div className="label">উপহার দেওয়া কপি</div><div className="value">{num(t.copies)}</div><div className="foot">{num(rows.length)}টি উপহার চালান</div></div>
+        <div className="card stat"><div className="label">মুদ্রিত মূল্যে</div><div className="value">{tk(t.mrp)}</div><div className="foot">বাজারমূল্য</div></div>
+        <div className="card stat"><div className="label">খরচ (গুদামজাত/উৎপাদন মূল্যে)</div><div className="value">{tk(t.cost)}</div><div className="foot">প্রতিষ্ঠানের আসল খরচ</div></div>
+      </div>
+      <section className="card">
+        <RangeForm r="gifts" from={from} to={to} />
+        {rows.length === 0 ? <Empty icon="gift" title="এই সময়ে কোনো উপহার নেই" action={<Link className="btn btn-primary" href="/documents/new?type=gift">উপহার লিখুন</Link>} /> : (
+          <div className="table-wrap">
+            <table className="responsive">
+              <thead><tr><th>চালান</th><th>তারিখ</th><th>প্রাপক / কারণ</th><th className="num">কপি</th><th className="num">মুদ্রিত মূল্যে</th><th className="num">খরচ</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td><Link className="link mono" href={`/documents/${r.id}`}>{r.doc_no}</Link></td>
+                    <td className="nowrap">{date(r.doc_date)}</td>
+                    <td className="full">{r.recipient ?? "—"}{r.note && <div className="meta">{r.note}</div>}</td>
+                    <td className="num">{num(r.copies)}</td>
+                    <td className="num hide-sm">{tk(r.mrp_value)}</td>
+                    <td className="num">{tk(r.cost_value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
   );
 }

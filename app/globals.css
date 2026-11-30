@@ -244,6 +244,8 @@ tfoot td { font-weight: 700; background: var(--surface-2); border-top: 1px solid
 .tone-ret { background: var(--violet-soft); color: var(--violet); }
 .tone-move { background: var(--brand-soft); color: var(--brand-text); }
 .tone-adj, .tone-neutral { background: var(--neutral-soft); color: var(--text-2); }
+.tone-gift { background: var(--warn-soft); color: var(--warn); }
+.tone-ok { background: var(--ok-soft); color: var(--ok); }
 .tone-warn { background: var(--warn-soft); color: var(--warn); }
 .tone-danger { background: var(--danger-soft); color: var(--danger); }
 
@@ -416,7 +418,15 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .invoice-sum .grand { font-weight: 700; font-size: 16px; border-top: 1px solid var(--text); padding-top: 8px; margin-top: 2px; }
 .lines td:first-child { min-width: 210px; }
 @media (max-width: 720px) { .spacer-md { display: none; } }
-.charge-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px auto; gap: 8px; align-items: center; }
+.charge-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 140px auto; gap: 8px; align-items: center; }
+@media (max-width: 560px) { .charge-row { grid-template-columns: minmax(0, 1fr) 110px auto; } .charge-row .badge { grid-column: 1 / -1; } }
+/* সেগমেন্টেড রেডিও বাটন */
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg label { margin: 0; }
+.seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.seg span { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border-strong); cursor: pointer; font-weight: 600; font-size: 14px; background: var(--surface); }
+.seg input:checked + span { background: var(--text); color: var(--bg); border-color: var(--text); }
+.seg input:focus-visible + span { box-shadow: var(--focus); }
 
 /* ---------- চালান ছবি / WhatsApp ---------- */
 .share-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: relative; }
@@ -434,3 +444,6 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 }
 .invoice.capture a { color: inherit; }
 .invoice.capture .signs { display: grid !important; }
+.plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.plain-list li { padding: 6px 0; border-bottom: 1px dashed var(--border); }
+.plain-list li:last-child { border-bottom: 0; }

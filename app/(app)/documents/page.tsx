@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AutoSubmitSelect } from "@/components/ClientBits";
 import { Icon } from "@/components/Icon";
-import { Empty, PageHeader, Pager, TypeBadge } from "@/components/ui";
+import { Empty, PageHeader, PayBadge, Pager, TypeBadge } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { date, num, tk } from "@/lib/format";
 import { listDocuments, locationOptions, partyOptions } from "@/lib/queries";
@@ -78,7 +78,7 @@ export default async function Documents({ searchParams }: { searchParams: Search
           <div className="table-wrap">
             <table className="responsive">
               <thead>
-                <tr><th>চালান নং</th><th>তারিখ</th><th>ধরন</th><th>পার্টি / লোকেশন</th><th>রেফারেন্স</th><th className="num">কপি</th><th className="num">নিট মূল্য</th></tr>
+                <tr><th>চালান নং</th><th>তারিখ</th><th>ধরন</th><th>পার্টি / লোকেশন</th><th>রেফারেন্স</th><th className="num">কপি</th><th className="num">মোট</th><th>পরিশোধ</th></tr>
               </thead>
               <tbody>
                 {rows.map((d) => (
@@ -96,6 +96,7 @@ export default async function Documents({ searchParams }: { searchParams: Search
                     <td className="mono hide-sm">{d.reference ?? "—"}</td>
                     <td className="num">{num(d.copies)}</td>
                     <td className="num">{d.amount ? tk(d.amount) : "—"}</td>
+                    <td className="hide-sm"><PayBadge d={d} /></td>
                   </tr>
                 ))}
               </tbody>

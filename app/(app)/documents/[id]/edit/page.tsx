@@ -37,7 +37,7 @@ export default async function EditDocument({ params }: { params: Promise<{ id: s
       `select book_id, qty, unit_price::float8 as unit_price, discount_pct::float8 as discount_pct, sale_price::float8 as sale_price
          from document_lines where document_id = $1 order by id`, [id]),
     query<DocInitial["charges"][number]>(
-      `select label, amount::float8 as amount from document_charges where document_id = $1 order by id`, [id]),
+      `select label, amount::float8 as amount, kind from document_charges where document_id = $1 order by id`, [id]),
   ]);
   const bookIds = lines.map((l) => l.book_id);
   const locIds = [d.from_location_id, d.to_location_id].filter((x): x is number => Boolean(x));

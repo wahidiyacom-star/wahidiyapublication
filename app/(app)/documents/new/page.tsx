@@ -11,10 +11,10 @@ import { DocumentForm } from "./DocumentForm";
 export const metadata = { title: "নতুন চালান" };
 
 const TONE_BG: Record<string, string> = {
-  in: "var(--ok-soft)", out: "var(--info-soft)", ret: "var(--violet-soft)", move: "var(--brand-soft)", adj: "var(--neutral-soft)",
+  in: "var(--ok-soft)", out: "var(--info-soft)", ret: "var(--violet-soft)", move: "var(--brand-soft)", adj: "var(--neutral-soft)", gift: "var(--warn-soft)",
 };
 const TONE_FG: Record<string, string> = {
-  in: "var(--ok)", out: "var(--info)", ret: "var(--violet)", move: "var(--brand-text)", adj: "var(--text-2)",
+  in: "var(--ok)", out: "var(--info)", ret: "var(--violet)", move: "var(--brand-text)", adj: "var(--text-2)", gift: "var(--warn)",
 };
 
 export default async function NewDocument({ searchParams }: { searchParams: SearchParams }) {

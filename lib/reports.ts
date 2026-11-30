@@ -48,6 +48,43 @@ export async function partyReport(from: string, to: string) {
       group by p.id) x order by out_value - ret_value desc`, [from, to]);
 }
 
+/** বকেয়া তালিকা: যাদের কাছে পাওনা বা দেনা আছে */
+export async function duesReport() {
+  return query<{ id: number; name: string; kind: string; phone: string | null; balance: number; oldest: string | null; last_pay: string | null }>(
+    `with od as (
+       select s.party_id, min(d.doc_date) as oldest
+         from invoice_status s join documents d on d.id = s.id
+        where s.due > 0 group by s.party_id
+     )
+     select p.id, p.name, p.kind, p.phone, b.balance::float8 as balance, od.oldest,
+            (select max(pay_date) from payments where party_id = p.id) as last_pay
+       from party_balances b join parties p on p.id = b.party_id left join od on od.party_id = p.id
+      where b.balance <> 0
+      order by b.balance desc`);
+}
+
+/** আদায় ও পরিশোধ (সময়কালে) */
+export async function paymentsReport(from: string, to: string) {
+  return query<{ id: number; pay_no: string; pay_date: string; direction: string; party: string; method: string; amount: number; waiver: number; reference: string | null }>(
+    `select pm.id, pm.pay_no, pm.pay_date, pm.direction, p.name as party, pm.method,
+            pm.amount::float8 as amount, pm.waiver::float8 as waiver, pm.reference
+       from payments pm join parties p on p.id = pm.party_id
+      where pm.pay_date between $1::date and $2::date
+      order by pm.pay_date, pm.id`, [from, to]);
+}
+
+/** উপহার / সৌজন্য কপি (সময়কালে) */
+export async function giftsReport(from: string, to: string) {
+  return query<{ id: number; doc_no: string; doc_date: string; recipient: string | null; note: string | null; copies: number; mrp_value: number; cost_value: number }>(
+    `select d.id, d.doc_no, d.doc_date, p.name as recipient, d.note,
+            sum(l.qty)::int as copies, sum(l.qty * l.unit_price)::float8 as mrp_value,
+            sum(l.qty * coalesce(l.producer_rate, b.cost))::float8 as cost_value
+       from documents d join document_lines l on l.document_id = d.id join books b on b.id = l.book_id
+       left join parties p on p.id = d.party_id
+      where d.type = 'gift' and d.status = 'posted' and d.doc_date between $1::date and $2::date
+      group by d.id, p.name order by d.doc_date, d.id`, [from, to]);
+}
+
 /** মাসের শুরু থেকে আজ পর্যন্ত (ঢাকা সময়) */
 export function defaultRange(from: string, to: string) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());

@@ -13,7 +13,7 @@ export function VoidForm({ action }: { action: (s: FormState, f: FormData) => Pr
         <div className="field">
           <label htmlFor="reason">বাতিলের কারণ</label>
           <input className="input" id="reason" name="reason" required autoFocus placeholder="যেমন: ভুল পার্টিতে লেখা হয়েছিল" />
-          <p className="hint">চালান মুছে যাবে না, “বাতিল” চিহ্নিত হবে এবং স্টক আগের অবস্থায় ফিরবে।</p>
+          <p className="hint">চালান মুছে যাবে না, “বাতিল” চিহ্নিত হবে; স্টক ও পার্টির হিসাব আগের অবস্থায় ফিরবে, আর চালানের সাথে লেখা আদায়/পরিশোধ মুছে যাবে।</p>
         </div>
         <div className="actions">
           <button type="submit" className="btn btn-danger">নিশ্চিত, বাতিল করুন</button>

@@ -1,7 +1,7 @@
 import { getUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { DOC_TYPES, PARTY_KINDS, isDocType } from "@/lib/constants";
-import { defaultRange, partyReport, salesReport, stockReport } from "@/lib/reports";
+import { DOC_TYPES, PARTY_KINDS, PAY_METHODS, isDocType } from "@/lib/constants";
+import { defaultRange, duesReport, giftsReport, partyReport, paymentsReport, salesReport, stockReport } from "@/lib/reports";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +47,28 @@ export async function GET(req: Request) {
     rows = data.map((d) => [d.doc_no, d.doc_date, isDocType(d.type) ? DOC_TYPES[d.type].label : d.type, d.status === "void" ? "বাতিল" : "পোস্টেড",
       d.party, d.from_name, d.to_name, d.reference, d.title, d.isbn, d.qty, d.unit_price, d.discount_pct, d.sale_price, d.total]);
     name = `documents-${from}-to-${to}`;
+  } else if (r === "dues") {
+    head = ["পার্টি", "ধরন", "ফোন", "পাওনা (+) / দেনা (−)", "সবচেয়ে পুরনো বাকি", "শেষ লেনদেন"];
+    rows = (await duesReport()).map((d) => [d.name, PARTY_KINDS[d.kind], d.phone, d.balance.toFixed(2), d.oldest ? String(d.oldest).slice(0, 10) : "", d.last_pay ? String(d.last_pay).slice(0, 10) : ""]);
+    name = `dues-${to}`;
+  } else if (r === "payments") {
+    head = ["রসিদ নং", "তারিখ", "ধরন", "পার্টি", "মাধ্যম", "টাকা", "মওকুফ", "লেনদেন নং"];
+    rows = (await paymentsReport(from, to)).map((p) => [p.pay_no, String(p.pay_date).slice(0, 10), p.direction === "in" ? "আদায়" : "পরিশোধ", p.party, PAY_METHODS[p.method] ?? p.method, p.amount.toFixed(2), p.waiver.toFixed(2), p.reference]);
+    name = `payments-${from}-to-${to}`;
+  } else if (r === "gifts") {
+    head = ["চালান নং", "তারিখ", "প্রাপক", "নোট", "কপি", "মুদ্রিত মূল্যে", "খরচ"];
+    rows = (await giftsReport(from, to)).map((g) => [g.doc_no, String(g.doc_date).slice(0, 10), g.recipient, g.note, g.copies, g.mrp_value.toFixed(2), g.cost_value.toFixed(2)]);
+    name = `gifts-${from}-to-${to}`;
+  } else if (r === "ledger") {
+    const party = Number(url.searchParams.get("party"));
+    if (!Number.isInteger(party)) return new Response("party required", { status: 400 });
+    const data = await query(
+      `select entry_date::text as entry_date, source, ref_no, kind, amount::float8 as amount,
+              (sum(amount) over (order by entry_date, sort_id))::float8 as running
+         from party_ledger where party_id = $1 order by entry_date, sort_id`, [party]);
+    head = ["তারিখ", "ধরন", "রেফ", "পাওনা বাড়ল", "পাওনা কমল", "ব্যালান্স"];
+    rows = data.map((e) => [e.entry_date, `${e.source}:${e.kind}`, e.ref_no, e.amount > 0 ? e.amount.toFixed(2) : "", e.amount < 0 ? (-e.amount).toFixed(2) : "", e.running.toFixed(2)]);
+    name = `ledger-party-${party}`;
   } else {
     return new Response("Unknown report", { status: 400 });
   }
