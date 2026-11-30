@@ -27,20 +27,21 @@ export async function saveBook(id: number | null, _: FormState, f: FormData): Pr
   if ([mrp, cost, reorder].some((n) => Number.isNaN(n) || n < 0)) return { error: "দাম ও রি-অর্ডার লেভেল শূন্য বা তার বেশি সংখ্যা হতে হবে।" };
   if (Number.isNaN(pages) || Number.isNaN(year)) return { error: "পৃষ্ঠা ও সাল সংখ্যায় লিখুন।" };
 
+  const producerId = Number(str(f, "producer_id")) || null;
   const vals = [title, str(f, "subtitle") || null, author, str(f, "translator") || null, isbn,
     str(f, "edition") || null, str(f, "category") || null, str(f, "format") || "হার্ডকভার",
-    pages, year, mrp, cost, Math.round(reorder)];
+    pages, year, mrp, cost, Math.round(reorder), producerId];
   let bookId = id;
   try {
     if (id) {
       await query(
         `update books set title=$1, subtitle=$2, author=$3, translator=$4, isbn=$5, edition=$6, category=$7,
-                format=$8, pages=$9, pub_year=$10, mrp=$11, cost=$12, reorder_level=$13, updated_at=now()
-          where id=$14`, [...vals, id]);
+                format=$8, pages=$9, pub_year=$10, mrp=$11, cost=$12, reorder_level=$13, producer_id=$14, updated_at=now()
+          where id=$15`, [...vals, id]);
     } else {
       const r = await one<{ id: number }>(
-        `insert into books (title, subtitle, author, translator, isbn, edition, category, format, pages, pub_year, mrp, cost, reorder_level)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`, vals);
+        `insert into books (title, subtitle, author, translator, isbn, edition, category, format, pages, pub_year, mrp, cost, reorder_level, producer_id)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`, vals);
       bookId = r!.id;
     }
   } catch (e) {

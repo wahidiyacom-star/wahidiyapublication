@@ -48,12 +48,21 @@ export async function listDocuments(opts: {
   return { rows, total: count[0]?.n ?? 0 };
 }
 
-export type BookOption = { id: number; title: string; author: string; isbn: string | null; mrp: number; cost: number };
+export type BookOption = {
+  id: number; title: string; author: string; isbn: string | null; mrp: number; cost: number;
+  /** বইয়ের মালিক উৎপাদক (parties.id) */
+  producer_id: number | null;
+  /** গুদামজাত মূল্য: সর্বশেষ মুদ্রণ গ্রহণ চালানের দাম, না থাকলে বইয়ের উৎপাদন খরচ */
+  stock_price: number;
+};
 
 export async function bookOptions() {
   return query<BookOption>(
-    `select id, title, author, isbn, mrp::float8 as mrp, cost::float8 as cost
-       from books where active order by title`,
+    `select b.id, b.title, b.author, b.isbn, b.mrp::float8 as mrp, b.cost::float8 as cost, b.producer_id,
+            coalesce((select l.unit_price from document_lines l join documents d on d.id = l.document_id
+                       where l.book_id = b.id and d.type = 'receive' and d.status = 'posted' and l.unit_price > 0
+                       order by d.doc_date desc, d.id desc limit 1), b.cost)::float8 as stock_price
+       from books b where b.active order by b.title`,
   );
 }
 export async function locationOptions() {
@@ -61,8 +70,42 @@ export async function locationOptions() {
     `select id, name, kind from locations where active order by (kind <> 'warehouse'), name`,
   );
 }
+export async function producerOptions() {
+  return query<{ id: number; name: string }>(
+    `select id, name from parties where kind = 'producer' and active order by name`,
+  );
+}
 export async function partyOptions() {
   return query<{ id: number; name: string; kind: string; default_discount: number }>(
     `select id, name, kind, default_discount::float8 as default_discount from parties where active order by name`,
+  );
+}
+
+export type ProducerBook = {
+  id: number; title: string; cost: number; stock: number; received: number;
+  other_copies: number; other_value: number; own_copies: number; own_value: number;
+};
+
+/** উৎপাদকের প্রতিটি বই: গৃহীত, মজুদ, অন্যদের কাছে নিট বিক্রি, উৎপাদকের নিজের নেওয়া (ফেরত বাদে) */
+export async function producerBooks(producerId: number) {
+  return query<ProducerBook>(
+    `select b.id, b.title, b.cost::float8 as cost,
+            coalesce((select sum(qty) from stock_balance s where s.book_id = b.id), 0)::int as stock,
+            coalesce((select sum(l2.qty) from document_lines l2 join documents d2 on d2.id = l2.document_id
+                       where l2.book_id = b.id and d2.status = 'posted' and d2.type = 'receive'), 0)::int as received,
+            coalesce(sum(case d.type when 'dispatch' then l.qty else -l.qty end)
+                     filter (where d.id is not null and d.party_id is distinct from $1::int), 0)::int as other_copies,
+            coalesce(sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.unit_price * (1 - l.discount_pct / 100))
+                     filter (where d.id is not null and d.party_id is distinct from $1::int), 0)::float8 as other_value,
+            coalesce(sum(case d.type when 'dispatch' then l.qty else -l.qty end)
+                     filter (where d.id is not null and d.party_id = $1::int), 0)::int as own_copies,
+            coalesce(sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.unit_price * (1 - l.discount_pct / 100))
+                     filter (where d.id is not null and d.party_id = $1::int), 0)::float8 as own_value
+       from books b
+       left join document_lines l on l.book_id = b.id
+       left join documents d on d.id = l.document_id and d.status = 'posted' and d.type in ('dispatch','return')
+      where b.producer_id = $1::int
+      group by b.id order by b.title`,
+    [producerId],
   );
 }

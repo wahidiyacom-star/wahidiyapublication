@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { getUser } from "@/lib/auth";
-import { one } from "@/lib/db";
+import { diagnoseDbError, one } from "@/lib/db";
 import { login, setupAdmin } from "@/lib/actions/auth";
 
 export const metadata = { title: "লগইন" };
@@ -15,12 +15,12 @@ const SPINES: [number, string][] = [
 export default async function LoginPage() {
   if (await getUser()) redirect("/");
   let hasUsers = true;
-  let dbError = "";
+  let dbError: ReturnType<typeof diagnoseDbError> | null = null;
   try {
     hasUsers = ((await one<{ n: number }>(`select count(*)::int as n from users`))?.n ?? 0) > 0;
   } catch (e) {
-    dbError = "ডেটাবেসে সংযোগ হচ্ছে না। DATABASE_URL ঠিক আছে কি না এবং db/schema.sql রান করা হয়েছে কি না দেখুন।";
-    console.error(e);
+    dbError = diagnoseDbError(e);
+    console.error("[boighor] database check failed:", e);
   }
   const publisher = process.env.PUBLISHER_NAME || "প্রকাশনী";
 
@@ -48,7 +48,12 @@ export default async function LoginPage() {
       <section className="auth-form">
         <div className="box">
           {dbError ? (
-            <div className="alert alert-error" role="alert">{dbError}</div>
+            <div>
+              <h1>{dbError.title}</h1>
+              <p className="muted" style={{ margin: "8px 0 18px" }}>{dbError.fix}</p>
+              <div className="alert alert-error" role="alert"><span className="mono small" style={{ wordBreak: "break-word" }}>{dbError.detail}</span></div>
+              <a className="btn btn-block" href="/login">আবার চেষ্টা করুন</a>
+            </div>
           ) : hasUsers ? (
             <>
               <h1>স্বাগতম</h1>

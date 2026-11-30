@@ -17,7 +17,8 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   const err = sp((await searchParams).err);
   if (!Number.isInteger(id)) notFound();
   const [b, stock, totals, moves] = await Promise.all([
-    one(`select *, mrp::float8 as mrp, cost::float8 as cost from books where id = $1`, [id]),
+    one(`select b.*, b.mrp::float8 as mrp, b.cost::float8 as cost, p.name as producer_name
+           from books b left join parties p on p.id = b.producer_id where b.id = $1`, [id]),
     query<{ id: number; name: string; kind: string; qty: number }>(
       `select lo.id, lo.name, lo.kind, coalesce(s.qty, 0)::int as qty
          from locations lo left join stock_balance s on s.location_id = lo.id and s.book_id = $1
@@ -107,13 +108,14 @@ export default async function BookPage({ params, searchParams }: { params: Promi
             <div className="card-head"><h2>তথ্য</h2></div>
             <div className="card-body">
               <dl className="dl">
+                <dt>উৎপাদক</dt><dd>{b.producer_id ? <Link className="link" href={`/parties/${b.producer_id}`}>{b.producer_name}</Link> : "নিজস্ব"}</dd>
                 <dt>ISBN</dt><dd className="mono">{b.isbn ?? "—"}</dd>
                 <dt>ক্যাটাগরি</dt><dd>{b.category ?? "—"}</dd>
                 <dt>বাঁধাই</dt><dd>{b.format}</dd>
                 <dt>পৃষ্ঠা</dt><dd>{b.pages ? num(b.pages) : "—"}</dd>
                 <dt>প্রকাশ</dt><dd>{b.pub_year ?? "—"}</dd>
                 <dt>মুদ্রিত মূল্য</dt><dd>{price(b.mrp)}</dd>
-                <dt>উৎপাদন খরচ</dt><dd>{price(b.cost)}</dd>
+                <dt>গুদামজাত মূল্য</dt><dd>{price(b.cost)}</dd>
                 <dt>মজুদের মূল্য</dt><dd>{tk(Math.max(0, total) * b.cost)}</dd>
               </dl>
             </div>

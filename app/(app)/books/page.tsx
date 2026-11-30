@@ -6,13 +6,14 @@ import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { num, price } from "@/lib/format";
 import { PAGE_SIZE, sp, type SearchParams } from "@/lib/constants";
+import { producerOptions } from "@/lib/queries";
 
 export const metadata = { title: "বই ও স্টক" };
 
 export default async function Books({ searchParams }: { searchParams: SearchParams }) {
   await requireUser();
   const s = await searchParams;
-  const f = { q: sp(s.q), cat: sp(s.cat), stock: sp(s.stock), show: sp(s.show) };
+  const f = { q: sp(s.q), cat: sp(s.cat), stock: sp(s.stock), show: sp(s.show), producer: sp(s.producer) };
   const page = Math.max(1, Number(sp(s.page)) || 1);
 
   const where: string[] = [];
@@ -21,22 +22,25 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
   if (f.show !== "all") where.push("b.active");
   if (f.q) add("(b.title ilike ? or b.author ilike ? or b.isbn ilike ? or b.translator ilike ?)", `%${f.q}%`);
   if (f.cat) add("b.category = ?", f.cat);
+  if (f.producer) add("b.producer_id = ?::int", f.producer);
   if (f.stock === "low") where.push("b.reorder_level > 0 and coalesce(st.qty,0) <= b.reorder_level and coalesce(st.qty,0) > 0");
   if (f.stock === "out") where.push("coalesce(st.qty,0) <= 0");
   if (f.stock === "in") where.push("coalesce(st.qty,0) > 0");
   const w = where.length ? `where ${where.join(" and ")}` : "";
-  const base = `from books b left join (select book_id, sum(qty)::int as qty from stock_balance group by 1) st on st.book_id = b.id ${w}`;
+  const base = `from books b left join (select book_id, sum(qty)::int as qty from stock_balance group by 1) st on st.book_id = b.id
+                left join parties pr on pr.id = b.producer_id ${w}`;
 
-  const [rows, count, cats] = await Promise.all([
-    query<{ id: number; title: string; author: string; isbn: string | null; category: string | null; format: string; mrp: number; reorder_level: number; qty: number; active: boolean }>(
-      `select b.id, b.title, b.author, b.isbn, b.category, b.format, b.mrp::float8 as mrp, b.reorder_level, b.active,
+  const [rows, count, cats, producers] = await Promise.all([
+    query<{ id: number; title: string; author: string; isbn: string | null; category: string | null; format: string; mrp: number; reorder_level: number; qty: number; active: boolean; producer: string | null }>(
+      `select b.id, b.title, b.author, b.isbn, b.category, b.format, b.mrp::float8 as mrp, b.reorder_level, b.active, pr.name as producer,
               coalesce(st.qty, 0)::int as qty
        ${base} order by b.title limit ${PAGE_SIZE} offset ${(page - 1) * PAGE_SIZE}`, params),
     query<{ n: number; copies: number }>(`select count(*)::int as n, coalesce(sum(st.qty),0)::int as copies ${base}`, params),
     query<{ category: string }>(`select distinct category from books where category is not null order by 1`),
+    producerOptions(),
   ]);
   const total = count[0]?.n ?? 0;
-  const filtered = Boolean(f.q || f.cat || f.stock || f.show);
+  const filtered = Boolean(f.q || f.cat || f.stock || f.show || f.producer);
 
   return (
     <>
@@ -58,6 +62,12 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
             <option value="">সব ক্যাটাগরি</option>
             {cats.map((c) => <option key={c.category}>{c.category}</option>)}
           </AutoSubmitSelect>
+          {producers.length > 0 && (
+            <AutoSubmitSelect className="select" name="producer" defaultValue={f.producer} aria-label="উৎপাদক">
+              <option value="">সব উৎপাদক</option>
+              {producers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </AutoSubmitSelect>
+          )}
           <AutoSubmitSelect className="select" name="stock" defaultValue={f.stock} aria-label="স্টক অবস্থা">
             <option value="">সব স্টক অবস্থা</option>
             <option value="in">মজুদ আছে</option>
@@ -90,7 +100,7 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
                     <td className="full">
                       <Link className="row-link" href={`/books/${b.id}`}>
                         <div className="title">{b.title}{!b.active && <span className="badge plain tone-neutral" style={{ marginLeft: 8 }}>আর্কাইভ</span>}</div>
-                        <div className="meta">{b.author} · {b.format}</div>
+                        <div className="meta">{b.author} · {b.format}{b.producer ? ` · ${b.producer}` : ""}</div>
                       </Link>
                     </td>
                     <td className="mono hide-sm">{b.isbn ?? "—"}</td>
@@ -104,7 +114,7 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
             </table>
           </div>
         )}
-        <Pager base="/books" params={{ q: f.q, cat: f.cat, stock: f.stock, show: f.show }} page={page} total={total} size={PAGE_SIZE} />
+        <Pager base="/books" params={f} page={page} total={total} size={PAGE_SIZE} />
       </section>
     </>
   );

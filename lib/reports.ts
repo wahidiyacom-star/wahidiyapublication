@@ -1,12 +1,13 @@
 import { query } from "./db";
 
-export async function stockReport(locationId: string, category: string) {
+export async function stockReport(locationId: string, category: string, producer = "") {
   const locs = await query<{ id: number; name: string }>(
     `select id, name from locations where (active or exists (select 1 from stock_balance s where s.location_id = locations.id and s.qty <> 0))
        ${locationId ? "and id = $1::int" : ""} order by name`, locationId ? [locationId] : []);
   const params: unknown[] = [];
   let where = "b.active";
   if (category) { params.push(category); where += ` and b.category = $${params.length}`; }
+  if (producer) { params.push(producer); where += ` and b.producer_id = $${params.length}::int`; }
   const books = await query<{ id: number; title: string; author: string; isbn: string | null; category: string | null; cost: number; mrp: number }>(
     `select b.id, b.title, b.author, b.isbn, b.category, b.cost::float8 as cost, b.mrp::float8 as mrp
        from books b where ${where} order by b.title`, params);
@@ -21,7 +22,7 @@ export async function stockReport(locationId: string, category: string) {
   return { locs, rows };
 }
 
-export async function salesReport(from: string, to: string) {
+export async function salesReport(from: string, to: string, producer = "") {
   return query<{ id: number; title: string; author: string; isbn: string | null; sold: number; returned: number; value: number }>(
     `select * from (
      select b.id, b.title, b.author, b.isbn,
@@ -30,7 +31,8 @@ export async function salesReport(from: string, to: string) {
             coalesce(sum((case when d.type = 'dispatch' then 1 else -1 end) * l.qty * l.unit_price * (1 - l.discount_pct / 100)), 0)::float8 as value
        from documents d join document_lines l on l.document_id = d.id join books b on b.id = l.book_id
       where d.status = 'posted' and d.type in ('dispatch','return') and d.doc_date between $1::date and $2::date
-      group by b.id) x order by sold - returned desc, title`, [from, to]);
+        and ($3 = '' or b.producer_id = nullif($3, '')::int)
+      group by b.id) x order by sold - returned desc, title`, [from, to, producer]);
 }
 
 export async function partyReport(from: string, to: string) {

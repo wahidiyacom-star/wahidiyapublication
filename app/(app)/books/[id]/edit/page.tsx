@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { one, query } from "@/lib/db";
+import { producerOptions } from "@/lib/queries";
 import { BookForm } from "../../BookForm";
 
 export const metadata = { title: "বই এডিট" };
@@ -18,7 +19,7 @@ export default async function EditBook({ params }: { params: Promise<{ id: strin
   return (
     <>
       <PageHeader title="বইয়ের তথ্য এডিট" crumbs={[{ href: "/books", label: "বই ও স্টক" }, { href: `/books/${id}`, label: book.title }]} />
-      <div style={{ maxWidth: 920 }}><BookForm book={book} categories={cats.map((c) => c.category)} /></div>
+      <div style={{ maxWidth: 920 }}><BookForm book={book} categories={cats.map((c) => c.category)} producers={await producerOptions()} /></div>
     </>
   );
 }

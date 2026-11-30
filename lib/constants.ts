@@ -1,7 +1,7 @@
 export type DocType = "receive" | "dispatch" | "return" | "transfer" | "adjust";
 
 export const DOC_TYPES: Record<DocType, { label: string; short: string; tone: string; help: string; icon: string }> = {
-  receive:  { label: "মুদ্রণ গ্রহণ", short: "গ্রহণ",   tone: "in",   icon: "inbox",  help: "প্রেস বা বাইন্ডার থেকে নতুন কপি গুদামে উঠল" },
+  receive:  { label: "মুদ্রণ গ্রহণ", short: "গ্রহণ",   tone: "in",   icon: "inbox",  help: "উৎপাদক, প্রেস বা বাইন্ডার থেকে নতুন কপি গুদামে উঠল" },
   dispatch: { label: "বিক্রয় চালান", short: "বিক্রয়", tone: "out",  icon: "send",   help: "বইবিক্রেতা, পরিবেশক বা পাঠকের কাছে পাঠানো" },
   return:   { label: "ফেরত গ্রহণ",  short: "ফেরত",   tone: "ret",  icon: "undo",   help: "বিক্রেতার কাছ থেকে অবিক্রীত বা ত্রুটিপূর্ণ কপি ফেরত" },
   transfer: { label: "ট্রান্সফার",   short: "ট্রান্সফার", tone: "move", icon: "repeat", help: "এক লোকেশন থেকে আরেক লোকেশনে (যেমন বইমেলা স্টল)" },
@@ -14,7 +14,7 @@ export const LOCATION_KINDS: Record<string, string> = {
   warehouse: "গুদাম", showroom: "বিক্রয়কেন্দ্র", fair: "বইমেলা স্টল", other: "অন্যান্য",
 };
 export const PARTY_KINDS: Record<string, string> = {
-  press: "প্রেস / বাইন্ডার", bookshop: "বইবিক্রেতা", distributor: "পরিবেশক", individual: "ব্যক্তি / পাঠক", other: "অন্যান্য",
+  producer: "উৎপাদক / মালিক প্রকাশক", press: "প্রেস / বাইন্ডার", bookshop: "বইবিক্রেতা", distributor: "পরিবেশক", individual: "ব্যক্তি / পাঠক", other: "অন্যান্য",
 };
 export const BOOK_FORMATS = ["হার্ডকভার", "পেপারব্যাক", "বোর্ড বই", "অন্যান্য"];
 

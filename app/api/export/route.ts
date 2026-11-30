@@ -22,13 +22,13 @@ export async function GET(req: Request) {
   let name = r;
 
   if (r === "stock") {
-    const { locs, rows: data } = await stockReport(url.searchParams.get("location") ?? "", url.searchParams.get("cat") ?? "");
+    const { locs, rows: data } = await stockReport(url.searchParams.get("location") ?? "", url.searchParams.get("cat") ?? "", url.searchParams.get("producer") ?? "");
     head = ["বই", "লেখক", "ISBN", "ক্যাটাগরি", ...locs.map((l) => l.name), "মোট কপি", "প্রতি কপি খরচ", "মজুদ মূল্য"];
     rows = data.map((b) => [b.title, b.author, b.isbn, b.category, ...b.byLoc, b.total, b.cost, b.value.toFixed(2)]);
     name = `stock-${to}`;
   } else if (r === "sales") {
     head = ["বই", "লেখক", "ISBN", "প্রেরণ", "ফেরত", "নিট কপি", "নিট বিক্রয় (৳)"];
-    rows = (await salesReport(from, to)).map((s) => [s.title, s.author, s.isbn, s.sold, s.returned, s.sold - s.returned, s.value.toFixed(2)]);
+    rows = (await salesReport(from, to, url.searchParams.get("producer") ?? "")).map((s) => [s.title, s.author, s.isbn, s.sold, s.returned, s.sold - s.returned, s.value.toFixed(2)]);
     name = `sales-by-title-${from}-to-${to}`;
   } else if (r === "parties") {
     head = ["পার্টি", "ধরন", "প্রেরণ কপি", "ফেরত কপি", "প্রেরণ মূল্য", "ফেরত মূল্য", "নিট বিক্রয় (৳)"];

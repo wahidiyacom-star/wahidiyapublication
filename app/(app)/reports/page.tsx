@@ -1,11 +1,12 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { AutoSubmitSelect } from "@/components/ClientBits";
 import { Icon } from "@/components/Icon";
 import { Empty, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { date, num, tk } from "@/lib/format";
-import { locationOptions } from "@/lib/queries";
+import { locationOptions, producerOptions } from "@/lib/queries";
 import { defaultRange, partyReport, salesReport, stockReport } from "@/lib/reports";
 import { PARTY_KINDS, sp, type SearchParams } from "@/lib/constants";
 
@@ -22,8 +23,8 @@ export default async function Reports({ searchParams }: { searchParams: SearchPa
   const s = await searchParams;
   const r = TABS.some((t) => t.key === sp(s.r)) ? sp(s.r) : "stock";
   const { from, to } = defaultRange(sp(s.from), sp(s.to));
-  const location = sp(s.location), cat = sp(s.cat);
-  const exportQs = new URLSearchParams({ r, from, to, location, cat }).toString();
+  const location = sp(s.location), cat = sp(s.cat), producer = sp(s.producer);
+  const exportQs = new URLSearchParams({ r, from, to, location, cat, producer }).toString();
 
   return (
     <>
@@ -40,15 +41,16 @@ export default async function Reports({ searchParams }: { searchParams: SearchPa
           {TABS.map((t) => <Link key={t.key} href={`/reports?r=${t.key}`} aria-current={r === t.key ? "page" : undefined}>{t.label}</Link>)}
         </nav>
       </div>
-      {r === "stock" ? <StockTab location={location} cat={cat} /> : r === "sales" ? <SalesTab from={from} to={to} /> : <PartiesTab from={from} to={to} />}
+      {r === "stock" ? <StockTab location={location} cat={cat} producer={producer} /> : r === "sales" ? <SalesTab from={from} to={to} producer={producer} /> : <PartiesTab from={from} to={to} />}
     </>
   );
 }
 
-function RangeForm({ r, from, to }: { r: string; from: string; to: string }) {
+function RangeForm({ r, from, to, extra }: { r: string; from: string; to: string; extra?: ReactNode }) {
   return (
     <form className="toolbar">
       <input type="hidden" name="r" value={r} />
+      {extra}
       <label className="small muted" htmlFor="from">সময়কাল</label>
       <input className="input" type="date" id="from" name="from" defaultValue={from} aria-label="শুরু" />
       <span className="muted">থেকে</span>
@@ -59,10 +61,11 @@ function RangeForm({ r, from, to }: { r: string; from: string; to: string }) {
   );
 }
 
-async function StockTab({ location, cat }: { location: string; cat: string }) {
-  const [{ locs, rows }, locations, cats] = await Promise.all([
-    stockReport(location, cat), locationOptions(),
+async function StockTab({ location, cat, producer }: { location: string; cat: string; producer: string }) {
+  const [{ locs, rows }, locations, cats, producers] = await Promise.all([
+    stockReport(location, cat, producer), locationOptions(),
     query<{ category: string }>(`select distinct category from books where category is not null order by 1`),
+    producerOptions(),
   ]);
   const totalCopies = rows.reduce((a, b) => a + b.total, 0);
   const totalValue = rows.reduce((a, b) => a + b.value, 0);
@@ -74,6 +77,7 @@ async function StockTab({ location, cat }: { location: string; cat: string }) {
           <option value="">সব লোকেশন</option>
           {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </AutoSubmitSelect>
+        <ProducerSelect producers={producers} value={producer} />
         <AutoSubmitSelect className="select" name="cat" defaultValue={cat} aria-label="ক্যাটাগরি">
           <option value="">সব ক্যাটাগরি</option>
           {cats.map((c) => <option key={c.category}>{c.category}</option>)}
@@ -109,8 +113,8 @@ async function StockTab({ location, cat }: { location: string; cat: string }) {
   );
 }
 
-async function SalesTab({ from, to }: { from: string; to: string }) {
-  const rows = await salesReport(from, to);
+async function SalesTab({ from, to, producer }: { from: string; to: string; producer: string }) {
+  const [rows, producers] = await Promise.all([salesReport(from, to, producer), producerOptions()]);
   const t = rows.reduce((a, r) => ({ sold: a.sold + r.sold, ret: a.ret + r.returned, value: a.value + r.value }), { sold: 0, ret: 0, value: 0 });
   return (
     <>
@@ -121,7 +125,7 @@ async function SalesTab({ from, to }: { from: string; to: string }) {
         <div className="card stat"><div className="label">নিট বিক্রয় মূল্য</div><div className="value">{tk(t.value)}</div><div className="foot">ছাড়ের পর</div></div>
       </div>
       <section className="card">
-        <RangeForm r="sales" from={from} to={to} />
+        <RangeForm r="sales" from={from} to={to} extra={<ProducerSelect producers={producers} value={producer} />} />
         {rows.length === 0 ? <Empty icon="chart" title="এই সময়ে কোনো বিক্রয় নেই" /> : (
           <div className="table-wrap">
             <table className="responsive">
@@ -174,5 +178,15 @@ async function PartiesTab({ from, to }: { from: string; to: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+function ProducerSelect({ producers, value }: { producers: { id: number; name: string }[]; value: string }) {
+  if (producers.length === 0) return null;
+  return (
+    <AutoSubmitSelect className="select" name="producer" defaultValue={value} aria-label="উৎপাদক">
+      <option value="">সব উৎপাদক</option>
+      {producers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </AutoSubmitSelect>
   );
 }

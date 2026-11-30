@@ -6,7 +6,7 @@ import { BOOK_FORMATS } from "@/lib/constants";
 
 type Book = Record<string, any>;
 
-export function BookForm({ book, categories }: { book?: Book; categories: string[] }) {
+export function BookForm({ book, categories, producers }: { book?: Book; categories: string[]; producers: { id: number; name: string }[] }) {
   const b = book ?? {};
   const v = (k: string) => (b[k] ?? "") as string | number;
   return (
@@ -23,6 +23,14 @@ export function BookForm({ book, categories }: { book?: Book; categories: string
             </Field>
             <Field label="উপশিরোনাম" name="subtitle" col="col-12">
               <input className="input" id="subtitle" name="subtitle" defaultValue={v("subtitle")} />
+            </Field>
+            <Field label="উৎপাদক / মালিক প্রকাশক" name="producer_id" col="col-12"
+              hint="যে প্রতিষ্ঠান বইটি ছেপে আপনার গুদামে রেখেছে। এই উৎপাদক নিজে কপি নিলে চালানে দাম নিজে থেকে গুদামজাত মূল্যে বসবে।">
+              <select className="select" id="producer_id" name="producer_id" defaultValue={String(b.producer_id ?? "")}>
+                <option value="">— নিজস্ব প্রকাশনা / নির্ধারিত নয় —</option>
+                {producers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              {producers.length === 0 && <p className="hint">কোনো উৎপাদক নেই। <Link className="link" href="/parties/new">পার্টি যোগ করুন</Link>, ধরন: “উৎপাদক / মালিক প্রকাশক”।</p>}
             </Field>
             <Field label="লেখক" name="author" required>
               <input className="input" id="author" name="author" defaultValue={v("author")} required />
@@ -57,7 +65,7 @@ export function BookForm({ book, categories }: { book?: Book; categories: string
             <Field label="মুদ্রিত মূল্য (MRP) ৳" name="mrp" required col="col-4">
               <input className="input" id="mrp" name="mrp" type="number" min={0} step="0.01" defaultValue={v("mrp")} required />
             </Field>
-            <Field label="প্রতি কপি উৎপাদন খরচ ৳" name="cost" col="col-4" hint="কাগজ, ছাপা, বাঁধাই মিলিয়ে">
+            <Field label="গুদামজাত মূল্য / উৎপাদন খরচ ৳" name="cost" col="col-4" hint="উৎপাদক যে দামে গুদামে রেখেছেন; উৎপাদক নিজে নিলে এই দাম">
               <input className="input" id="cost" name="cost" type="number" min={0} step="0.01" defaultValue={v("cost")} />
             </Field>
             <Field label="রি-অর্ডার লেভেল (কপি)" name="reorder_level" col="col-4" hint="মোট স্টক এর নিচে নামলে সতর্কবার্তা">

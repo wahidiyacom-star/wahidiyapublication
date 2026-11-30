@@ -23,6 +23,7 @@ export default async function NewDocument({ searchParams }: { searchParams: Sear
   const raw = sp(s.type);
   const type = isDocType(raw) ? raw : "dispatch";
   const initialBook = Number(sp(s.book)) || null;
+  const initialParty = Number(sp(s.party)) || 0;
   const [books, locations, parties, stock] = await Promise.all([
     bookOptions(), locationOptions(), partyOptions(),
     query<{ b: number; l: number; q: number }>(`select book_id as b, location_id as l, qty as q from stock_balance where qty <> 0`),
@@ -35,7 +36,7 @@ export default async function NewDocument({ searchParams }: { searchParams: Sear
         {DOC_TYPE_KEYS.map((k) => {
           const t = DOC_TYPES[k];
           return (
-            <Link key={k} href={`/documents/new?type=${k}${initialBook ? `&book=${initialBook}` : ""}`} aria-current={k === type ? "page" : undefined}>
+            <Link key={k} href={`/documents/new?type=${k}${initialBook ? `&book=${initialBook}` : ""}${initialParty ? `&party=${initialParty}` : ""}`} aria-current={k === type ? "page" : undefined}>
               <span className="ic" style={{ background: TONE_BG[t.tone], color: TONE_FG[t.tone] }}><Icon name={t.icon} size={16} /></span>
               <b>{t.label}</b>
               <span>{t.help}</span>
@@ -56,7 +57,7 @@ export default async function NewDocument({ searchParams }: { searchParams: Sear
         </section>
       ) : (
         <DocumentForm key={type} type={type} books={books} locations={locations} parties={parties}
-          stock={stock} initialBook={initialBook} today={isoDate()} />
+          stock={stock} initialBook={initialBook} initialParty={initialParty} today={isoDate()} />
       )}
     </>
   );

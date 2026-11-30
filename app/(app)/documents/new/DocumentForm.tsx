@@ -10,11 +10,11 @@ import type { BookOption } from "@/lib/queries";
 
 type Loc = { id: number; name: string };
 type Party = { id: number; name: string; kind: string; default_discount: number };
-type Line = { key: number; bookId: number; qty: string; price: string; disc: string };
+type Line = { key: number; bookId: number; qty: string; price: string; disc: string; producerRate: boolean };
 
-export function DocumentForm({ type, books, locations, parties, stock, initialBook, today }: {
+export function DocumentForm({ type, books, locations, parties, stock, initialBook, initialParty = 0, today }: {
   type: DocType; books: BookOption[]; locations: Loc[]; parties: Party[];
-  stock: { b: number; l: number; q: number }[]; initialBook: number | null; today: string;
+  stock: { b: number; l: number; q: number }[]; initialBook: number | null; initialParty?: number; today: string;
 }) {
   const [state, run, pending] = useActionState(createDocument, {});
   const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
@@ -27,22 +27,27 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
   const first = locations[0]?.id ?? 0;
   const [from, setFrom] = useState<number>(first);
   const [to, setTo] = useState<number>(type === "transfer" ? (locations[1]?.id ?? 0) : first);
-  const [partyId, setPartyId] = useState<number>(0);
+  const [partyId, setPartyId] = useState<number>(parties.some((p) => p.id === initialParty) ? initialParty : 0);
   const [docDate, setDocDate] = useState(today);
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const keyRef = useRef(1);
 
-  const party = parties.find((p) => p.id === partyId);
-  const defaultDisc = type === "receive" ? 0 : party?.default_discount ?? 0;
-  const newLine = (bookId: number): Line => {
+  /**
+   * দামের নিয়ম:
+   *  - মুদ্রণ গ্রহণ: গুদামজাত মূল্য, ছাড় নেই
+   *  - বইয়ের নিজের উৎপাদক নিলে বা ফেরত দিলে: গুদামজাত মূল্য, ছাড় নেই ("উৎপাদক মূল্য")
+   *  - অন্য সবাই: মুদ্রিত মূল্য, পার্টির ডিফল্ট ছাড়
+   */
+  const pricing = (bookId: number, pid: number) => {
     const b = bookById.get(bookId);
-    return {
-      key: keyRef.current++, bookId, qty: "",
-      price: String(type === "receive" ? b?.cost ?? 0 : b?.mrp ?? 0),
-      disc: String(defaultDisc),
-    };
+    if (!b) return { price: "0", disc: "0", producerRate: false };
+    if (type === "receive") return { price: String(b.stock_price || b.cost), disc: "0", producerRate: false };
+    if (b.producer_id && b.producer_id === pid) return { price: String(b.stock_price), disc: "0", producerRate: true };
+    const d = parties.find((p) => p.id === pid)?.default_discount ?? 0;
+    return { price: String(b.mrp), disc: String(d), producerRate: false };
   };
+  const newLine = (bookId: number): Line => ({ key: keyRef.current++, bookId, qty: "", ...pricing(bookId, partyId) });
   const [lines, setLines] = useState<Line[]>(() => (initialBook && bookById.has(initialBook) ? [newLine(initialBook)] : []));
 
   const outLoc = type === "adjust" ? to : from;
@@ -80,8 +85,7 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
   }
   function choosePartyId(id: number) {
     setPartyId(id);
-    const d = parties.find((p) => p.id === id)?.default_discount ?? 0;
-    if (type !== "receive") setLines((ls) => ls.map((l) => ({ ...l, disc: String(d) })));
+    if (type !== "receive") setLines((ls) => ls.map((l) => ({ ...l, ...pricing(l.bookId, id) })));
   }
 
   const invalidLine = lines.some((l) => !(Number(l.qty) > 0 || (type === "adjust" && Number(l.qty) < 0)));
@@ -107,10 +111,12 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
     startTransition(() => run(fd));
   }
 
-  const partyLabel = type === "receive" ? "প্রেস / বাইন্ডার" : type === "return" ? "যার কাছ থেকে ফেরত" : "ক্রেতা / বইবিক্রেতা";
+  const partyLabel = type === "receive" ? "উৎপাদক / প্রেস" : type === "return" ? "যার কাছ থেকে ফেরত" : "ক্রেতা / বইবিক্রেতা / উৎপাদক";
+  const supplierKinds = ["producer", "press"];
   const partyChoices = type === "receive"
-    ? [...parties.filter((p) => p.kind === "press"), ...parties.filter((p) => p.kind !== "press")]
+    ? [...parties.filter((p) => supplierKinds.includes(p.kind)), ...parties.filter((p) => !supplierKinds.includes(p.kind))]
     : [...parties.filter((p) => p.kind !== "press"), ...parties.filter((p) => p.kind === "press")];
+  const producerLines = lines.filter((l) => l.producerRate).length;
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!missing) submit(); }}>
@@ -125,9 +131,15 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                   <label htmlFor="party">{partyLabel}<span className="req">*</span></label>
                   <select className="select" id="party" value={partyId} onChange={(e) => choosePartyId(Number(e.target.value))} required>
                     <option value={0}>বেছে নিন…</option>
-                    {partyChoices.map((p) => <option key={p.id} value={p.id}>{p.name}{p.default_discount ? ` (${p.default_discount}% ছাড়)` : ""}</option>)}
+                    {partyChoices.map((p) => <option key={p.id} value={p.id}>{p.name}{p.kind === "producer" ? " · উৎপাদক" : p.default_discount ? ` (${p.default_discount}% ছাড়)` : ""}</option>)}
                   </select>
                   {parties.length === 0 && <p className="hint">কোনো পার্টি নেই — <Link className="link" href="/parties/new">যোগ করুন</Link></p>}
+                  {producerLines > 0 && (
+                    <p className="hint" style={{ color: "var(--brand-text)" }}>
+                      {num(producerLines)}টি বই এই উৎপাদকের নিজের — গুদামজাত মূল্যে, ছাড় ছাড়া বসানো হয়েছে।
+                    </p>
+                  )}
+                  {type !== "receive" && partyId > 0 && <p className="hint">পার্টি বদলালে সব লাইনের দাম ও ছাড় নতুন পার্টি অনুযায়ী আবার বসে।</p>}
                 </div>
               )}
               {needsFrom && (
@@ -191,7 +203,10 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                       return (
                         <tr key={l.key}>
                           <td>
-                            <div className="title">{b?.title}</div>
+                            <div className="title">
+                              {b?.title}
+                              {l.producerRate && <span className="badge plain tone-move" style={{ marginLeft: 8 }} title="বইটির উৎপাদক নিজে নিচ্ছেন — গুদামজাত মূল্য">উৎপাদক মূল্য</span>}
+                            </div>
                             <div className={`avail ${bad ? "bad" : ""}`}>
                               {b?.author} · {checkOut ? "মজুদ" : "এখন আছে"} {num(avail)}{bad ? " — যথেষ্ট নেই" : ""}
                             </div>
