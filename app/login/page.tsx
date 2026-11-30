@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
+import { PWAInstallButton } from "@/components/PWAInstallButton";
 import { getUser } from "@/lib/auth";
 import { diagnoseDbError, one } from "@/lib/db";
 import { login, setupAdmin } from "@/lib/actions/auth";
@@ -89,6 +90,9 @@ export default async function LoginPage() {
               </ActionForm>
             </>
           )}
+          <div style={{ marginTop: 18, display: "flex", justifyContent: "center" }}>
+            <PWAInstallButton variant="inline" />
+          </div>
         </div>
       </section>
     </main>

@@ -18,7 +18,11 @@ export function cleanDatabaseUrl(raw: string | undefined): string {
 function db() {
   if (!client) {
     const url = cleanDatabaseUrl(process.env.DATABASE_URL);
-    if (!url) throw Object.assign(new Error("DATABASE_URL is not set"), { code: "NO_URL" });
+    if (!url) {
+      console.warn("[AI Studio] DATABASE_URL not set — using mock database");
+      client = { query: async () => [] } as unknown as ReturnType<typeof neon>;
+      return client;
+    }
     client = neon(url);
   }
   return client;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { PWAInstallButton } from "./PWAInstallButton";
 import { logout } from "@/lib/actions/auth";
 import { initials } from "@/lib/format";
 
@@ -47,19 +48,23 @@ export function Shell({ user, publisher, tagline, logo, children }: {
             <Icon name="settings" size={18} />সেটিংস ও ব্যবহারকারী
           </Link>
         </nav>
-        <div className="side-foot">
-          <div className="avatar" aria-hidden>{initials(user.name)}</div>
-          <div className="who"><b>{user.name}</b><span>{user.role === "admin" ? "অ্যাডমিন" : "স্টাফ"}</span></div>
-          <form action={logout}>
-            <button className="icon-btn" title="লগআউট" aria-label="লগআউট"><Icon name="logout" size={18} /></button>
-          </form>
+        <div style={{ marginTop: "auto", paddingTop: 12 }}>
+          <PWAInstallButton variant="sidebar" />
+          <div className="side-foot" style={{ marginTop: 0 }}>
+            <div className="avatar" aria-hidden>{initials(user.name)}</div>
+            <div className="who"><b>{user.name}</b><span>{user.role === "admin" ? "অ্যাডমিন" : "স্টাফ"}</span></div>
+            <form action={logout}>
+              <button className="icon-btn" title="লগআউট" aria-label="লগআউট"><Icon name="logout" size={18} /></button>
+            </form>
+          </div>
         </div>
       </aside>
       <div className="scrim" onClick={() => setOpen(false)} />
       <div>
         <header className="topbar">
           <button className="icon-btn" aria-label="মেনু খুলুন" onClick={() => setOpen(true)}><Icon name="menu" size={20} /></button>
-          <b>{publisher}</b>
+          <b style={{ flex: 1 }}>{publisher}</b>
+          <PWAInstallButton variant="inline" />
         </header>
         <main className="main">{children}</main>
       </div>
