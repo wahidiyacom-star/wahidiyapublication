@@ -32,12 +32,16 @@ export default async function EditDocument({ params }: { params: Promise<{ id: s
     );
   }
 
-  const [lines, charges] = await Promise.all([
+  const [lines, charges, pays] = await Promise.all([
     query<DocInitial["lines"][number]>(
       `select book_id, qty, unit_price::float8 as unit_price, discount_pct::float8 as discount_pct, sale_price::float8 as sale_price
          from document_lines where document_id = $1 order by id`, [id]),
     query<DocInitial["charges"][number]>(
       `select label, amount::float8 as amount, kind from document_charges where document_id = $1 order by id`, [id]),
+    // চালানের সাথে লেখা পরিশোধ (একাধিক থাকলে যোগফল; সেভে একটিতে একত্র হয়)
+    query<{ amount: number; method: string; pay_no: string }>(
+      `select sum(amount)::float8 as amount, (array_agg(method order by id))[1] as method, (array_agg(pay_no order by id))[1] as pay_no
+         from payments where document_id = $1 having count(*) > 0`, [id]),
   ]);
   const bookIds = lines.map((l) => l.book_id);
   const locIds = [d.from_location_id, d.to_location_id].filter((x): x is number => Boolean(x));
@@ -63,7 +67,7 @@ export default async function EditDocument({ params }: { params: Promise<{ id: s
         <span>সেভ করলে চালানের আগের লাইনগুলো এই নতুন লাইন দিয়ে বদলে যাবে, আর স্টক নতুন করে হিসাব হবে। আগের অবস্থা অডিট লগে জমা থাকবে।</span>
       </div>
       <DocumentForm type={type} books={books} locations={locations} parties={parties} stock={stock}
-        initialBook={null} today={isoDate()} initial={{ ...d, lines, charges }} />
+        initialBook={null} today={isoDate()} initial={{ ...d, lines, charges, payment: pays[0] ?? null }} />
     </>
   );
 }

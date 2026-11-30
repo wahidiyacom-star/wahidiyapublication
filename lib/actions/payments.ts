@@ -18,6 +18,7 @@ export async function createPayment(_: FormState, f: FormData): Promise<FormStat
     method: String(f.get("method") ?? "cash"),
     reference: String(f.get("reference") ?? ""),
     note: String(f.get("note") ?? ""),
+    document_id: String(f.get("document_id") ?? ""),
   };
   let id: number;
   try {

@@ -22,7 +22,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
   const saved = sp(sq.saved) === "1";
   const updated = sp(sq.updated) === "1";
   if (!Number.isInteger(id)) notFound();
-  const [d, lines, charges, pays, st] = await Promise.all([
+  const [d, lines, charges, pays, st, afterPays] = await Promise.all([
     one(`select d.*, p.name as party_name, p.phone as party_phone, p.address as party_address,
                 fl.name as from_name, tl.name as to_name, cu.name as created_by_name, vu.name as voided_by_name,
                 uu.name as updated_by_name
@@ -43,13 +43,20 @@ export default async function DocumentPage({ params, searchParams }: { params: P
         where l.document_id = $1 order by l.id`, [id]),
     query<{ label: string; amount: number }>(
       `select label, amount::float8 as amount from document_charges where document_id = $1 order by id`, [id]),
-    query<{ id: number; pay_no: string; pay_date: string; amount: number; waiver: number; method: string; direction: string }>(
-      `select id, pay_no, pay_date, amount::float8 as amount, waiver::float8 as waiver, method, direction
-         from payments where document_id = $1 order by id`, [id]),
+    query<{ id: number; pay_no: string; pay_date: string; amount: number; waiver: number; method: string; direction: string; with_doc: boolean }>(
+      `select id, pay_no, pay_date, amount::float8 as amount, waiver::float8 as waiver, method, direction, with_doc
+         from payments where document_id = $1 order by with_doc desc, pay_date, id`, [id]),
     one<{ due: number | null; balance: number | null }>(
       `with d as (select party_id from documents where id = $1)
        select (select s.due::float8 from invoice_status s where s.party_id = (select party_id from d) and s.id = $1) as due,
               (select balance::float8 from party_balances where party_id = (select party_id from d)) as balance`, [id]),
+    // চালানের পরে পার্টির সাধারণ আদায় (কোনো চালানে যুক্ত নয়) — বাকি কীভাবে কমল তা দেখাতে
+    query<{ id: number; pay_no: string; pay_date: string; amount: number }>(
+      `select pm.id, pm.pay_no, pm.pay_date, (pm.amount + pm.waiver)::float8 as amount
+         from payments pm join documents d on d.id = $1
+        where pm.party_id = d.party_id and pm.document_id is null and pm.pay_date >= d.doc_date
+          and pm.direction = case d.type when 'dispatch' then 'in' else 'out' end
+        order by pm.pay_date, pm.id limit 4`, [id]),
   ]);
   if (!d) notFound();
   const type = isDocType(d.type) ? d.type : "adjust";
@@ -64,8 +71,14 @@ export default async function DocumentPage({ params, searchParams }: { params: P
   const chargesTotal = charges.reduce((a, c) => a + c.amount, 0);
   const payable = net + chargesTotal;
   const paidHere = pays.reduce((a, p) => a + p.amount, 0);
+  // টাকার হিসাব: চালানের সাথে নেওয়া টাকা, পরে এই চালানের জন্য নেওয়া আদায়, আর বাকিটা অন্য আদায় থেকে সমন্বয়
+  const withDoc = pays.filter((p) => p.with_doc);
+  const later = pays.filter((p) => !p.with_doc);
+  const linkedSettled = pays.reduce((a, p) => a + p.amount + p.waiver, 0);
   const due = st?.due ?? null;
   const balance = st?.balance ?? 0;
+  const otherSettled = due !== null ? Math.max(0, payable - linkedSettled - due) : 0;
+  const payCol = type === "dispatch" ? "আদায়" : "পরিশোধ";
   const statusBadge = !onAccount || payable <= 0 || (type !== "dispatch" && type !== "receive") ? null
     : due === null || due <= 0.004 ? <span className="badge tone-ok">পরিশোধিত</span>
     : due < payable - 0.004 ? <span className="badge tone-warn">আংশিক বাকি {tk(due)}</span>
@@ -89,6 +102,11 @@ export default async function DocumentPage({ params, searchParams }: { params: P
             <ShareInvoice targetId="invoice" fileName={d.doc_no} phone={d.party_phone}
               text={`${org.displayName} — ${t.label} ${d.doc_no}, তারিখ ${date(d.doc_date)}${priced ? `, ${type === "dispatch" ? "প্রদেয়" : "মোট"} ${tk(payable)}` : ""}${type === "dispatch" && due ? `, বাকি ${tk(due)}` : ""}`} />
             <PrintButton />
+            {onAccount && !isVoid && d.party_id && due !== null && due > 0.004 && (type === "dispatch" || type === "receive") && (
+              <Link className="btn" href={`/payments/new?dir=${type === "dispatch" ? "in" : "out"}&party=${d.party_id}&doc=${id}`}>
+                <Icon name="wallet" size={16} />{type === "dispatch" ? "বাকি আদায়" : "বাকি পরিশোধ"}
+              </Link>
+            )}
             <Link className="btn btn-primary" href={`/documents/new?type=${type}`}><Icon name="plus" size={16} />নতুন {t.short}</Link>
           </>}
         />
@@ -189,7 +207,29 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                 <div key={i}><span>{c.label}</span><span>{c.amount < 0 ? "−" : "+"}{price(Math.abs(c.amount))}</span></div>
               ))}
               <div className="grand"><span>{type === "return" ? "ফেরত মূল্য" : type === "receive" ? "মোট বিল" : "প্রদেয় মোট"}</span><span>{price(payable)}</span></div>
-              {onAccount && paidHere > 0 && <div><span>{type === "dispatch" ? "নগদ পরিশোধ" : type === "receive" ? "পরিশোধ করা হয়েছে" : "নগদ ফেরত"}</span><span>−{price(paidHere)}</span></div>}
+              {onAccount && type === "return" && paidHere > 0 && <div><span>নগদ ফেরত</span><span>−{price(paidHere)}</span></div>}
+              {onAccount && type !== "return" && withDoc.map((p) => (
+                <div key={p.id}><span>{type === "dispatch" ? "চালানের সাথে নগদ" : "চালানের সাথে পরিশোধ"} <span className="small muted">({PAY_METHODS[p.method] ?? p.method})</span></span><span>−{price(p.amount)}</span></div>
+              ))}
+              {onAccount && type !== "return" && later.map((p) => (
+                <div key={p.id}>
+                  <span>{payCol} <span className="mono small">{p.pay_no}</span> <span className="small muted">· {date(p.pay_date)}{p.waiver > 0 ? ` · মওকুফ ${tk(p.waiver)}` : ""}</span></span>
+                  <span>−{price(p.amount + p.waiver)}</span>
+                </div>
+              ))}
+              {onAccount && type !== "return" && otherSettled > 0.004 && (
+                <div>
+                  <span>
+                    পরবর্তী {payCol} থেকে সমন্বয়
+                    {afterPays.length > 0 && (
+                      <span className="small muted" style={{ display: "block" }}>
+                        {afterPays.map((p) => `${p.pay_no} (${date(p.pay_date)}) ${tk(p.amount)}`).join(" · ")}
+                      </span>
+                    )}
+                  </span>
+                  <span>−{price(otherSettled)}</span>
+                </div>
+              )}
               {onAccount && due !== null && (type === "dispatch" || type === "receive") && (
                 <div style={{ fontWeight: 700 }}><span>এই চালানে বাকি</span><span>{price(due)}</span></div>
               )}
@@ -229,7 +269,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
             {onAccount && !isVoid && d.party_id && (
               <div className="card-body" style={{ borderTop: "1px solid var(--border)" }}>
                 <h3 style={{ marginBottom: 8 }}>{type === "dispatch" ? "এই চালানের আদায়" : type === "receive" ? "এই চালানের পরিশোধ" : "নগদ ফেরত"}</h3>
-                {pays.length === 0 ? <p className="small muted">চালানের সাথে কোনো টাকা লেনদেন হয়নি।</p> : (
+                {pays.length === 0 ? <p className="small muted">এই চালানে সরাসরি কোনো টাকা লেনদেন হয়নি।</p> : (
                   <ul className="plain-list">
                     {pays.map((p) => (
                       <li key={p.id}>

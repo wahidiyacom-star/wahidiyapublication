@@ -278,7 +278,7 @@ export function MobileApp() {
           />
         )}
         {nav.tab === "payments" && (
-          <PaymentsScreen api={api} initialPartyId={nav.partyId} initialDir={nav.dir ?? "in"} />
+          <PaymentsScreen api={api} org={org} initialPartyId={nav.partyId} initialDir={nav.dir ?? "in"} initialDocId={nav.docId} />
         )}
         {nav.tab === "dues" && <DuesScreen api={api} onNavigate={navigate} />}
         {nav.tab === "reports" && <ReportsScreen api={api} />}

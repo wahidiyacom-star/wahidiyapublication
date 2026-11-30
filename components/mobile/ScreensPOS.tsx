@@ -682,8 +682,30 @@ export function InvoicesScreen({
             {detail.totals.payable > 0 && (
               <div className="grand"><span>প্রদেয় মোট</span><span>{price(detail.totals.payable)}</span></div>
             )}
-            {detail.totals.paid_here > 0 && (
-              <div><span>জমা</span><span>−{price(detail.totals.paid_here)}</span></div>
+            {detail.type === "return" && detail.totals.paid_here > 0 && (
+              <div><span>নগদ ফেরত</span><span>−{price(detail.totals.paid_here)}</span></div>
+            )}
+            {detail.type !== "return" && detail.payments.filter((p) => p.with_doc !== false).map((p) => (
+              <div key={p.id}><span>চালানের সাথে {p.method_label}</span><span>−{price(p.amount)}</span></div>
+            ))}
+            {detail.type !== "return" && detail.payments.filter((p) => p.with_doc === false).map((p) => (
+              <div key={p.id}>
+                <span>{detail.type === "dispatch" ? "আদায়" : "পরিশোধ"} <span className="mono small">{p.pay_no}</span> <span className="small muted">· {date(p.pay_date)}</span></span>
+                <span>−{price(p.amount + p.waiver)}</span>
+              </div>
+            ))}
+            {detail.type !== "return" && (detail.totals.other_settled ?? 0) > 0.004 && (
+              <div>
+                <span>
+                  পরবর্তী {detail.type === "dispatch" ? "আদায়" : "পরিশোধ"} থেকে সমন্বয়
+                  {(detail.later_receipts ?? []).length > 0 && (
+                    <span className="small muted" style={{ display: "block" }}>
+                      {(detail.later_receipts ?? []).map((p) => `${p.pay_no} (${date(p.pay_date)}) ${tk(p.amount)}`).join(" · ")}
+                    </span>
+                  )}
+                </span>
+                <span>−{price(detail.totals.other_settled ?? 0)}</span>
+              </div>
             )}
             {detail.totals.due !== null && (
               <div><span>এই চালানে বাকি</span><b>{price(detail.totals.due)}</b></div>
@@ -706,9 +728,9 @@ export function InvoicesScreen({
             <button
               type="button"
               className="btn btn-primary btn-block no-print"
-              onClick={() => onNavigate({ tab: "payments", partyId: detail.party_id ?? undefined, dir: "in" })}
+              onClick={() => onNavigate({ tab: "payments", partyId: detail.party_id ?? undefined, dir: detail.type === "receive" ? "out" : "in", docId: detail.id })}
             >
-              এই পার্টির টাকা আদায় করুন
+              {detail.type === "receive" ? "এই চালানের বাকি পরিশোধ করুন" : "এই চালানের বাকি আদায় করুন"}
             </button>
           )}
         </article>

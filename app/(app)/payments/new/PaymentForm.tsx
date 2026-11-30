@@ -13,12 +13,15 @@ type Due = { id: number; doc_no: string; doc_date: string; party_id: number; typ
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export function PaymentForm({ parties, dues, initialDir, initialParty, today }: {
-  parties: P[]; dues: Due[]; initialDir: "in" | "out"; initialParty: number; today: string;
+export function PaymentForm({ parties, dues, initialDir, initialParty, initialDoc = 0, today }: {
+  parties: P[]; dues: Due[]; initialDir: "in" | "out"; initialParty: number; initialDoc?: number; today: string;
 }) {
   const [dir, setDir] = useState<"in" | "out">(initialDir);
   const [partyId, setPartyId] = useState(initialParty);
-  const [amount, setAmount] = useState("");
+  const initDue = dues.find((d) => d.id === initialDoc);
+  const [amount, setAmount] = useState(initDue ? String(initDue.due) : "");
+  // কোন চালানের বাকি আদায় হচ্ছে (০ = নির্দিষ্ট নয়, পুরনো বাকি থেকে শোধ হবে)
+  const [docId, setDocId] = useState(initDue ? initDue.id : 0);
   const [waiver, setWaiver] = useState("");
   // পার্টি বদলালে সেই পার্টির বাকি চালান সার্ভার থেকে আনা হয়
   const [dueList, setDueList] = useState<Due[]>(dues);
@@ -30,6 +33,9 @@ export function PaymentForm({ parties, dues, initialDir, initialParty, today }: 
     if (partyId) fetchDues(partyId).then((r) => { if (live) setDueList(r); }).catch(() => {});
     return () => { live = false; };
   }, [partyId]);
+  // পার্টি বা ধরন বদলালে বাছাই করা চালান আর প্রযোজ্য নয়
+  const firstSel = useRef(true);
+  useEffect(() => { if (firstSel.current) { firstSel.current = false; return; } setDocId(0); }, [partyId, dir]);
   const party = parties.find((p) => p.id === partyId);
   const bal = party?.balance ?? 0;
   // আদায়ের ক্ষেত্রে পার্টির পাওনা = ধনাত্মক ব্যালান্স; পরিশোধের ক্ষেত্রে আমাদের দেনা = ঋণাত্মক ব্যালান্স
@@ -49,6 +55,7 @@ export function PaymentForm({ parties, dues, initialDir, initialParty, today }: 
   return (
     <ActionForm action={createPayment}>
       <input type="hidden" name="direction" value={dir} />
+      <input type="hidden" name="document_id" value={docId || ""} />
       <div className="grid-main">
         <section className="card">
           <div className="card-body form-grid">
@@ -130,17 +137,24 @@ export function PaymentForm({ parties, dues, initialDir, initialParty, today }: 
             </div>
             {partyDues.length > 0 && (
               <div className="card-body" style={{ borderTop: "1px solid var(--border)" }}>
-                <h3 style={{ marginBottom: 8 }}>বাকি চালান</h3>
-                <ul className="plain-list">
+                <h3 style={{ marginBottom: 4 }}>কোন চালানের বাকি?</h3>
+                <p className="hint" style={{ marginTop: 0, marginBottom: 8 }}>বাছাই করলে রসিদে ও চালানে দেখাবে কোন চালানের টাকা {dir === "in" ? "আদায়" : "পরিশোধ"} হলো।</p>
+                <div className="stack" style={{ gap: 6 }}>
+                  <label className="due-pick">
+                    <input type="radio" name="_doc" checked={docId === 0} onChange={() => setDocId(0)} />
+                    <span>নির্দিষ্ট নয় <span className="muted small">— পুরনো বাকি থেকে শোধ হবে</span></span>
+                  </label>
                   {partyDues.map((d) => (
-                    <li key={d.id}>
-                      <Link className="link mono" href={`/documents/${d.id}`}>{d.doc_no}</Link>
-                      <span className="muted small"> {date(d.doc_date)}</span>
-                      <b style={{ float: "right" }}>{tk(d.due)}</b>
-                    </li>
+                    <label className="due-pick" key={d.id}>
+                      <input type="radio" name="_doc" checked={docId === d.id}
+                        onChange={() => { setDocId(d.id); if (!amount) setAmount(String(d.due)); }} />
+                      <span>
+                        <span className="mono">{d.doc_no}</span> <span className="muted small">{date(d.doc_date)}</span>
+                        <b style={{ float: "right" }}>{tk(d.due)}</b>
+                      </span>
+                    </label>
                   ))}
-                </ul>
-                <p className="hint">{dir === "in" ? "আদায়" : "পরিশোধ"} আগে সবচেয়ে পুরনো চালান থেকে শোধ হয়।</p>
+                </div>
               </div>
             )}
           </section>

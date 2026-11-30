@@ -21,7 +21,7 @@ export type NavTarget =
   | { tab: "pos"; partyId?: number; type?: "dispatch" | "gift" }
   | { tab: "parties"; partyId?: number }
   | { tab: "invoices"; docId?: number }
-  | { tab: "payments"; partyId?: number; dir?: "in" | "out" }
+  | { tab: "payments"; partyId?: number; dir?: "in" | "out"; docId?: number }
   | { tab: "dues" }
   | { tab: "reports" };
 

@@ -1,3 +1,4 @@
+import { receiptInfo } from "@/lib/receipt";
 import { handleDbErr, jsonErr, jsonOk, optionsResponse, parseJson, requireApiUser } from "@/lib/api-v1";
 import { PAY_METHODS } from "@/lib/constants";
 import { one, query } from "@/lib/db";
@@ -96,19 +97,8 @@ export async function POST(req: Request) {
       auth.user.id,
     ]);
     if (!r) return jsonErr(req, "রসিদ সেভ করা যায়নি।", "server_error", 500);
-    const created = await one(
-      `select pm.id, pm.pay_no, pm.direction, to_char(pm.pay_date, 'YYYY-MM-DD') as pay_date,
-              pm.amount::float8 as amount, pm.waiver::float8 as waiver, pm.method,
-              pm.reference, pm.note, pm.party_id, pa.name as party_name,
-              pm.document_id, d.doc_no, coalesce(b.balance, 0)::float8 as party_balance_now
-         from payments pm
-         join parties pa on pa.id = pm.party_id
-         left join documents d on d.id = pm.document_id
-         left join party_balances b on b.party_id = pm.party_id
-        where pm.id = $1`,
-      [r.id],
-    );
-    return jsonOk(req, { ...created, method_label: PAY_METHODS[created?.method] ?? created?.method }, 201);
+    const created = await receiptInfo(r.id);
+    return jsonOk(req, created, 201);
   } catch (e) {
     return handleDbErr(req, e);
   }

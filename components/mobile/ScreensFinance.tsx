@@ -4,17 +4,23 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { PAY_METHODS, balanceLabel } from "@/lib/constants";
 import { date, isoDate, num, tk } from "@/lib/format";
-import type { ApiClient, DueItem, PartyDetail, PartyItem, PaymentItem } from "./api";
+import type { ApiClient, DueItem, OrgInfo, PartyDetail, PartyItem, PaymentItem } from "./api";
+import { ReceiptView } from "./ReceiptView";
 import type { NavTarget } from "./ScreensPrimary";
 
 export function PaymentsScreen({
   api,
+  org = null,
   initialPartyId,
   initialDir = "in",
+  initialDocId,
 }: {
   api: ApiClient;
+  org?: OrgInfo | null;
   initialPartyId?: number;
   initialDir?: "in" | "out";
+  /** চালান থেকে "বাকি আদায়" চাপলে সেই চালান আগে থেকে বাছাই থাকে */
+  initialDocId?: number;
 }) {
   const [dir, setDir] = useState<"in" | "out">(initialDir);
   const [parties, setParties] = useState<PartyItem[]>([]);
@@ -64,8 +70,24 @@ export function PaymentsScreen({
       setPartyDetail(null);
       return;
     }
-    api.get<PartyDetail>(`/parties/${partyId}`).then(setPartyDetail).catch(() => setPartyDetail(null));
+    api.get<PartyDetail>(`/parties/${partyId}`).then((pd) => {
+      setPartyDetail(pd);
+      // চালান থেকে এলে: সেই চালান বাছাই ও তার বাকি টাকা বসানো
+      const d = initialDocId ? pd.dues.find((x) => x.id === initialDocId) : undefined;
+      if (d && partyId === initialPartyId) { setDocId(d.id); setAmount((a) => a || String(d.due)); }
+    }).catch(() => setPartyDetail(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, partyId]);
+
+  const openReceipt = async (id: number) => {
+    setErr("");
+    try {
+      setReceipt(await api.get<PaymentItem>(`/payments/${id}`));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,21 +124,7 @@ export function PaymentsScreen({
   return (
     <div className="stack" style={{ gap: 14 }}>
       {receipt && (
-        <div className="card card-body" style={{ borderColor: "var(--ok)", background: "var(--ok-soft)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <b className="mono">{receipt.pay_no}</b>
-            <span className="badge tone-ok">সেভ হয়েছে</span>
-          </div>
-          <div style={{ marginTop: 6, fontSize: 14 }}>
-            পার্টি: <b>{receipt.party_name}</b> · টাকা: <b>{tk(receipt.amount)}</b>
-            {receipt.waiver > 0 ? ` · মওকুফ: ${tk(receipt.waiver)}` : ""}
-          </div>
-          {receipt.party_balance_now !== undefined && (
-            <div className="small" style={{ marginTop: 4 }}>
-              বর্তমান {balanceLabel(receipt.party_balance_now)}: <b>{tk(Math.abs(receipt.party_balance_now))}</b>
-            </div>
-          )}
-        </div>
+        <ReceiptView r={receipt} org={org} onClose={() => setReceipt(null)} />
       )}
 
       {err && <div className="alert alert-error">{err}</div>}
@@ -214,7 +222,9 @@ export function PaymentsScreen({
         ) : (
           <div className="card-body stack" style={{ gap: 8 }}>
             {recent.map((r) => (
-              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px dashed var(--border)", paddingBottom: 8 }}>
+              <div key={r.id} role="button" tabIndex={0} title="রসিদ দেখুন"
+                onClick={() => openReceipt(r.id)} onKeyDown={(e) => { if (e.key === "Enter") openReceipt(r.id); }}
+                style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px dashed var(--border)", paddingBottom: 8, cursor: "pointer" }}>
                 <div>
                   <span className={`badge ${r.direction === "in" ? "tone-in" : "tone-out"}`} style={{ marginRight: 6 }}>
                     {r.direction === "in" ? "আদায়" : "পরিশোধ"}

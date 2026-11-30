@@ -375,6 +375,8 @@ create table if not exists payments (
   created_at  timestamptz not null default now(),
   check (amount + waiver > 0)
 );
+-- চালানের সাথেই নেওয়া/দেওয়া টাকা (true) বনাম পরে আলাদা আদায় (false)
+alter table payments add column if not exists with_doc boolean not null default false;
 create index if not exists payments_party_idx on payments (party_id, pay_date);
 create index if not exists payments_date_idx on payments (pay_date desc, id desc);
 create index if not exists payments_doc_idx on payments (document_id) where document_id is not null;
@@ -444,12 +446,21 @@ end $$;
 
 -- আদায়/পরিশোধ ফর্ম থেকে
 create or replace function post_payment(p jsonb, p_user int) returns int
-language sql as $$
-  select _insert_payment(p->>'direction', nullif(p->>'party_id','')::int, nullif(p->>'pay_date','')::date,
+language plpgsql as $$
+declare v_doc int := nullif(p->>'document_id','')::int; v_ok boolean;
+begin
+  if v_doc is not null then
+    select (d.status = 'posted' and d.party_id = nullif(p->>'party_id','')::int
+            and d.type = case p->>'direction' when 'in' then 'dispatch' else 'receive' end)
+      into v_ok from documents d where d.id = v_doc;
+    if not coalesce(v_ok, false) then
+      raise exception 'USER:বাছাই করা চালানটি এই পার্টির % নয়', case p->>'direction' when 'in' then 'বিক্রয় চালান' else 'গ্রহণ চালান' end;
+    end if;
+  end if;
+  return _insert_payment(p->>'direction', nullif(p->>'party_id','')::int, nullif(p->>'pay_date','')::date,
                          coalesce(nullif(p->>'amount','')::numeric, 0), coalesce(nullif(p->>'waiver','')::numeric, 0),
-                         coalesce(nullif(p->>'method',''), 'cash'), p->>'reference', p->>'note',
-                         nullif(p->>'document_id','')::int, p_user)
-$$;
+                         coalesce(nullif(p->>'method',''), 'cash'), p->>'reference', p->>'note', v_doc, p_user);
+end $$;
 
 create or replace function delete_payment(p_id int, p_user int, p_reason text) returns text
 language plpgsql as $$
@@ -546,7 +557,8 @@ create or replace view invoice_status as
     select t.id, t.party_id, t.type, t.total, t.doc_date,
            greatest(t.total - least(t.total, coalesce((
              select sum(pm.amount + pm.waiver) from payments pm
-              where pm.document_id = t.id and pm.direction = case when t.type = 'dispatch' then 'in' else 'out' end), 0)), 0) as residual
+              where pm.document_id = t.id and pm.party_id = t.party_id
+                and pm.direction = case when t.type = 'dispatch' then 'in' else 'out' end), 0)), 0) as residual
       from doc_totals t
      where t.status = 'posted' and t.on_account and t.type in ('dispatch','receive') and t.total > 0
   ), inv as (
@@ -587,6 +599,7 @@ declare
   v_old_b int[] := '{}'; v_old_l int[] := '{}'; v_new_b int[]; v_new_l int[];
   v_before jsonb; v_old record; v_kind text; v_on_account boolean; v_pay numeric; v_dir text;
   v_parties int[] := '{}';
+  v_pid int; v_method text;
 begin
   if v_type not in ('receive','dispatch','return','transfer','adjust','gift') then
     raise exception 'USER:অজানা লেনদেনের ধরন';
@@ -704,12 +717,44 @@ begin
 
   perform _recalc_party(v_parties || _party_ids_of_doc(v_id));
 
-  -- নতুন চালানের সাথে নগদ/আংশিক পরিশোধ
+  -- চালানের সাথে নগদ/আংশিক পরিশোধ
   v_pay := coalesce(nullif(p#>>'{payment,amount}','')::numeric, 0);
-  if p_id is null and v_on_account and v_pay > 0 then
-    v_dir := case when v_type = 'dispatch' then 'in' else 'out' end;  -- গ্রহণ/ফেরত = আমরা দিই
-    perform _insert_payment(v_dir, v_party, v_date, v_pay, 0, coalesce(nullif(p#>>'{payment,method}',''), 'cash'),
-                            p#>>'{payment,reference}', null, v_id, p_user);
+  v_dir := case when v_type = 'dispatch' then 'in' else 'out' end;  -- গ্রহণ/ফেরত = আমরা দিই
+  if p_id is null then
+    if v_on_account and v_pay > 0 then
+      v_pid := _insert_payment(v_dir, v_party, v_date, v_pay, 0, coalesce(nullif(p#>>'{payment,method}',''), 'cash'),
+                               p#>>'{payment,reference}', null, v_id, p_user);
+      update payments set with_doc = true where id = v_pid;
+    end if;
+  else
+    -- এডিট: চালানের সাথে লেখা পরিশোধ সবসময় চালানের পার্টি অনুসরণ করে
+    if v_party is not null then
+      update payments set party_id = v_party where document_id = v_id and with_doc and party_id <> v_party;
+    end if;
+    -- ওয়েবের এডিট ফর্ম payment_sync=true পাঠায়: তখন চালানের সাথে পাওয়া/দেওয়া টাকাও হালনাগাদ হয়
+    if coalesce((p->>'payment_sync')::boolean, false) then
+      if v_pay < 0 then raise exception 'USER:পরিশোধের পরিমাণ ঋণাত্মক হতে পারে না'; end if;
+      if not v_on_account or v_pay = 0 then
+        delete from payments where document_id = v_id and with_doc;
+      else
+        v_method := coalesce(nullif(p#>>'{payment,method}',''), 'cash');
+        if v_method not in ('cash','bkash','nagad','rocket','bank','cheque','other') then
+          raise exception 'USER:পরিশোধের মাধ্যম সঠিক নয়';
+        end if;
+        select id into v_pid from payments where document_id = v_id and with_doc order by id limit 1;
+        if v_pid is null then
+          v_pid := _insert_payment(v_dir, v_party, v_date, v_pay, 0, v_method, p#>>'{payment,reference}', null, v_id, p_user);
+          update payments set with_doc = true where id = v_pid;
+        else
+          -- রশিদ নম্বর একই থাকে; শুধু টাকা, মাধ্যম, তারিখ ও পার্টি বদলায়
+          update payments set amount = round(v_pay, 2), method = v_method, pay_date = v_date,
+                              party_id = v_party, direction = v_dir
+           where id = v_pid;
+          delete from payments where document_id = v_id and with_doc and id <> v_pid;
+        end if;
+      end if;
+    end if;
+    perform _recalc_party(v_parties || _party_ids_of_doc(v_id));
   end if;
 
   if p_id is not null then
@@ -741,7 +786,8 @@ begin
   v_before := _doc_snapshot(p_id);
   update documents set status = 'void', voided_by = p_user, voided_at = now(), void_reason = trim(p_reason)
    where id = p_id;
-  delete from payments where document_id = p_id;
+  delete from payments where document_id = p_id and with_doc;
+  update payments set document_id = null where document_id = p_id;
   perform _check_stock(v_b, v_l);
   perform _recalc_party(v_parties);
   insert into audit_log (user_id, action, document_id, doc_no, reason, before)
@@ -759,7 +805,8 @@ begin
   select books, locs into v_b, v_l from _doc_pairs(p_id);
   v_parties := _party_ids_of_doc(p_id);
   v_before := _doc_snapshot(p_id);
-  delete from payments where document_id = p_id;
+  delete from payments where document_id = p_id and with_doc;
+  update payments set document_id = null where document_id = p_id;
   delete from documents where id = p_id;
   perform _check_stock(v_b, v_l);
   perform _recalc_party(v_parties);

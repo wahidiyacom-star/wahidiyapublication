@@ -195,7 +195,7 @@ export async function computeLinePricing(
 }
 
 export async function getDocumentDetail(id: number) {
-  const [d, lines, charges, pays, st] = await Promise.all([
+  const [d, lines, charges, pays, st, afterPays] = await Promise.all([
     one(
       `select d.id, d.doc_no, d.type, to_char(d.doc_date, 'YYYY-MM-DD') as doc_date,
               d.status, d.on_account, d.reference, d.note, d.void_reason,
@@ -242,16 +242,26 @@ export async function getDocumentDetail(id: number) {
       waiver: number;
       method: string;
       direction: string;
+      with_doc: boolean;
     }>(
       `select id, pay_no, to_char(pay_date, 'YYYY-MM-DD') as pay_date,
-              amount::float8 as amount, waiver::float8 as waiver, method, direction
-         from payments where document_id = $1 order by id`,
+              amount::float8 as amount, waiver::float8 as waiver, method, direction, with_doc
+         from payments where document_id = $1 order by with_doc desc, pay_date, id`,
       [id],
     ),
     one<{ due: number | null; balance: number | null }>(
       `with d as (select party_id from documents where id = $1)
        select (select s.due::float8 from invoice_status s where s.party_id = (select party_id from d) and s.id = $1) as due,
               (select balance::float8 from party_balances where party_id = (select party_id from d)) as balance`,
+      [id],
+    ),
+    // চালানের পরে পার্টির সাধারণ আদায় (কোনো চালানে যুক্ত নয়)
+    query<{ id: number; pay_no: string; pay_date: string; amount: number }>(
+      `select pm.id, pm.pay_no, to_char(pm.pay_date, 'YYYY-MM-DD') as pay_date, (pm.amount + pm.waiver)::float8 as amount
+         from payments pm join documents d on d.id = $1
+        where pm.party_id = d.party_id and pm.document_id is null and pm.pay_date >= d.doc_date
+          and pm.direction = case d.type when 'dispatch' then 'in' else 'out' end
+        order by pm.pay_date, pm.id limit 4`,
       [id],
     ),
   ]);
@@ -309,6 +319,7 @@ export async function getDocumentDetail(id: number) {
       ...p,
       method_label: PAY_METHODS[p.method] ?? p.method,
     })),
+    later_receipts: afterPays,
     totals: {
       copies,
       gross,
@@ -317,6 +328,11 @@ export async function getDocumentDetail(id: number) {
       charges: chargesTotal,
       payable,
       paid_here: paidHere,
+      // টাকার হিসাব: চালানের সাথে (with_doc), পরে এই চালানের জন্য নেওয়া, আর অন্য আদায় থেকে সমন্বয়
+      paid_with_doc: r2(pays.filter((p) => p.with_doc).reduce((a, p) => a + p.amount, 0)),
+      paid_later: r2(pays.filter((p) => !p.with_doc).reduce((a, p) => a + p.amount + p.waiver, 0)),
+      other_settled: st?.due != null
+        ? r2(Math.max(0, payable - pays.reduce((a, p) => a + p.amount + p.waiver, 0) - st.due)) : 0,
       due: st?.due ?? null,
       party_balance: st?.balance ?? 0,
       cost_value: costValue,

@@ -6,9 +6,9 @@ import { ShareInvoice } from "@/components/ShareInvoice";
 import { PageHeader } from "@/components/ui";
 import { deletePayment } from "@/lib/actions/payments";
 import { requireUser } from "@/lib/auth";
-import { one } from "@/lib/db";
 import { date, price, tk } from "@/lib/format";
 import { getOrg } from "@/lib/org";
+import { receiptInfo } from "@/lib/receipt";
 import { PAY_METHODS, balanceLabel, sp, type SearchParams } from "@/lib/constants";
 import { DeletePaymentForm } from "./DeletePaymentForm";
 
@@ -19,22 +19,16 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
   const id = Number((await params).id);
   const saved = sp((await searchParams).saved) === "1";
   if (!Number.isInteger(id)) notFound();
-  const [p, org] = await Promise.all([
-    one(`select pm.*, pm.amount::float8 as amount, pm.waiver::float8 as waiver,
-                pa.name as party_name, pa.phone as party_phone, pa.address as party_address,
-                d.doc_no, u.name as created_by_name, coalesce(b.balance, 0)::float8 as balance
-           from payments pm join parties pa on pa.id = pm.party_id
-           left join documents d on d.id = pm.document_id
-           left join users u on u.id = pm.created_by
-           left join party_balances b on b.party_id = pm.party_id
-          where pm.id = $1`, [id]),
-    getOrg(),
-  ]);
+  const [p, org] = await Promise.all([receiptInfo(id), getOrg()]);
   if (!p) notFound();
   const isIn = p.direction === "in";
   const title = isIn ? "টাকা প্রাপ্তির রসিদ" : "পরিশোধ ভাউচার";
   const contact = [org.phone && `ফোন: ${org.phone}`, org.email].filter(Boolean).join(" · ");
-  const bal = Number(p.balance);
+  const bal = p.balance_now;
+  // রসিদের সময়ের হিসাব: আগে কত ছিল → কত নেওয়া/দেওয়া হলো → কত রইল
+  const owe = (b: number) => (isIn ? b : -b); // আদায়ে পার্টির পাওনা, পরিশোধে আমাদের দেনা ধনাত্মক দেখায়
+  const before = owe(p.balance_before), after = owe(p.balance_after);
+  const dueWord = isIn ? "বকেয়া" : "দেনা";
 
   return (
     <>
@@ -45,7 +39,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
           sub={<><span className={`badge ${isIn ? "tone-in" : "tone-out"}`}>{isIn ? "আদায়" : "পরিশোধ"}</span> {date(p.pay_date)}</>}
           actions={<>
             <ShareInvoice targetId="invoice" fileName={p.pay_no} phone={p.party_phone}
-              text={`${org.displayName} — ${title} ${p.pay_no}: ${tk(p.amount)}${p.waiver ? `, মওকুফ ${tk(p.waiver)}` : ""}। বর্তমান ${balanceLabel(bal)} ${tk(Math.abs(bal))}`} />
+              text={`${org.displayName} — ${title} ${p.pay_no}, তারিখ ${date(p.pay_date)}: ${isIn ? "গৃহীত" : "প্রদত্ত"} ${tk(p.amount)}${p.waiver ? `, মওকুফ ${tk(p.waiver)}` : ""}${p.doc_no ? ` (চালান ${p.doc_no})` : ""}। ${after > 0.004 ? `${dueWord} রইল ${tk(after)}` : "সম্পূর্ণ পরিশোধিত"}`} />
             <PrintButton />
           </>}
         />
@@ -80,13 +74,28 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
               <div style={{ fontWeight: 600 }}>{PAY_METHODS[p.method] ?? p.method}</div>
               {p.reference && <div className="small mono">{p.reference}</div>}
             </div>
-            {p.doc_no && <div><div className="label">চালান</div><div className="mono">{p.doc_no}</div></div>}
+            {p.doc_no && (
+              <div>
+                <div className="label">{p.with_doc ? "চালান" : "যে চালানের বাকি"}</div>
+                <div className="mono">{p.doc_no}</div>
+                {p.doc_date && <div className="small muted">{date(p.doc_date)}{p.doc_total ? ` · মোট ${tk(p.doc_total)}` : ""}</div>}
+              </div>
+            )}
           </div>
-          <div className="invoice-sum" style={{ width: "min(420px, 100%)" }}>
-            <div className="grand"><span>{isIn ? "গৃহীত টাকা" : "প্রদত্ত টাকা"}</span><span>{price(p.amount)}</span></div>
+          <div className="invoice-sum" style={{ width: "min(440px, 100%)" }}>
+            <div><span>আগের {dueWord}</span><span>{before < -0.004 ? `অগ্রিম ${price(-before)}` : price(Math.max(0, before))}</span></div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}><span>{isIn ? "গৃহীত টাকা" : "প্রদত্ত টাকা"}</span><span>{price(p.amount)}</span></div>
             {p.waiver > 0 && <div><span>মওকুফ</span><span>{price(p.waiver)}</span></div>}
-            {p.waiver > 0 && <div><span>মোট সমন্বয়</span><span>{price(p.amount + p.waiver)}</span></div>}
-            <div className="small"><span>পার্টির বর্তমান {balanceLabel(bal)}</span><span>{price(Math.abs(bal))}</span></div>
+            <div className="grand">
+              <span>{after < -0.004 ? "অগ্রিম জমা" : `${dueWord} রইল`}</span>
+              <span>{after > 0.004 || after < -0.004 ? price(Math.abs(after)) : "৳0 — সম্পূর্ণ পরিশোধিত"}</span>
+            </div>
+            {p.doc_no && p.doc_due_now !== null && (
+              <div className="small"><span>চালান {p.doc_no}-এ এখন বাকি</span><span>{price(p.doc_due_now)}</span></div>
+            )}
+            {Math.abs(bal - p.balance_after) > 0.004 && (
+              <div className="small"><span>আজ পর্যন্ত পার্টির {balanceLabel(bal)}</span><span>{price(Math.abs(bal))}</span></div>
+            )}
           </div>
           {p.note && <p style={{ marginTop: 16 }}><span className="muted">নোট: </span>{p.note}</p>}
           <div className="signs print-only">

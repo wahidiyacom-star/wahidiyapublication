@@ -38,6 +38,8 @@ export type DocInitial = {
   party_id: number | null; reference: string | null; note: string | null;
   lines: { book_id: number; qty: number; unit_price: number; discount_pct: number; sale_price: number }[];
   charges: { label: string; amount: number; kind: string }[];
+  /** চালানের সাথেই পাওয়া/দেওয়া টাকা (রশিদ নম্বর এডিটে একই থাকে) */
+  payment?: { amount: number; method: string; pay_no: string } | null;
 };
 
 /** kind: charge = যোগ হয় (+), discount = বিশেষ ছাড়, বাদ যায় (−)। amount সবসময় ধনাত্মক লেখা হয়। */
@@ -164,10 +166,12 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
   // ---- পরিশোধ (শুধু নতুন চালানে; উৎপাদকের কাছ থেকে গ্রহণ কনসাইনমেন্ট, তাই নেই) ----
   const party = parties.find((p) => p.id === partyId);
   const onAccount = priced && !!party && !(type === "receive" && party.kind === "producer");
-  const showPayment = !editing && onAccount;
-  const [payMode, setPayMode] = useState<PayMode>("credit");
-  const [payMethod, setPayMethod] = useState("cash");
-  const [payAmount, setPayAmount] = useState("");
+  const showPayment = onAccount;
+  // এডিটে: আগে চালানের সাথে যে টাকা নেওয়া/দেওয়া হয়েছিল তা আগে থেকে বসানো থাকে
+  const initPay = initial?.payment && initial.payment.amount > 0 ? initial.payment : null;
+  const [payMode, setPayMode] = useState<PayMode>(initPay ? "partial" : "credit");
+  const [payMethod, setPayMethod] = useState(initPay?.method ?? "cash");
+  const [payAmount, setPayAmount] = useState(initPay ? String(initPay.amount) : "");
   const paid = payMode === "full" ? Math.max(0, grand) : payMode === "partial" ? Math.max(0, Number(payAmount) || 0) : 0;
   const overPaid = payMode === "partial" && paid > Math.max(0, grand) + 0.001;
   const PAY_TEXT = type === "dispatch"
@@ -214,6 +218,8 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
         ? charges.filter((c) => Number(c.amount)).map((c) => ({ label: c.label.trim(), amount: Math.abs(Number(c.amount)), kind: c.kind }))
         : [],
       payment: showPayment && paid > 0 ? { amount: Math.round(paid * 100) / 100, method: payMethod } : null,
+      // এডিটে চালানের সাথের পরিশোধও হালনাগাদ হবে (০ দিলে মুছে যাবে)
+      payment_sync: editing,
     };
     const fd = new FormData();
     fd.set("payload", JSON.stringify(payload));
@@ -425,7 +431,9 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
 
           {showPayment && (
             <section className="card">
-              <div className="card-head"><div><h2>{PAY_TEXT.title}</h2><p>বাকি থাকলে পরে “আদায় ও পরিশোধ” মেনু থেকে নেওয়া/দেওয়া যাবে</p></div></div>
+              <div className="card-head"><div><h2>{PAY_TEXT.title}</h2><p>{editing
+                ? <>চালানের সাথেই নেওয়া/দেওয়া টাকা{initPay ? <> (রশিদ <span className="mono">{initPay.pay_no}</span>)</> : ""}। পরে আলাদাভাবে নেওয়া আদায় “আদায় ও পরিশোধ” মেনুতে থাকে।</>
+                : "বাকি থাকলে পরে “আদায় ও পরিশোধ” মেনু থেকে নেওয়া/দেওয়া যাবে"}</p></div></div>
               <div className="card-body form-grid">
                 <div className="field col-12">
                   <div className="seg" role="radiogroup" aria-label={PAY_TEXT.title}>
@@ -458,9 +466,6 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                 )}
               </div>
             </section>
-          )}
-          {editing && onAccount && (
-            <p className="hint" style={{ margin: 0 }}>পরিশোধ বা আদায় বদলাতে “আদায় ও পরিশোধ” মেনু ব্যবহার করুন। এডিটের পর পার্টির বকেয়া নতুন করে হিসাব হবে।</p>
           )}
         </div>
 

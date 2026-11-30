@@ -13,6 +13,7 @@ export default async function NewPayment({ searchParams }: { searchParams: Searc
   const s = await searchParams;
   const dir = sp(s.dir) === "out" ? "out" : "in";
   const party = Number(sp(s.party)) || 0;
+  const doc = Number(sp(s.doc)) || 0;
   const [parties, dues] = await Promise.all([
     query<{ id: number; name: string; kind: string; phone: string | null; balance: number }>(
       `select p.id, p.name, p.kind, p.phone, coalesce(b.balance, 0)::float8 as balance
@@ -24,7 +25,7 @@ export default async function NewPayment({ searchParams }: { searchParams: Searc
     <>
       <PageHeader title="নতুন আদায় / পরিশোধ" sub="পার্টির কাছ থেকে টাকা নেওয়া, বা পার্টিকে টাকা দেওয়া — প্রয়োজনে কিছু অংশ মওকুফ"
         crumbs={[{ href: "/payments", label: "আদায় ও পরিশোধ" }]} />
-      <PaymentForm parties={parties} dues={dues} initialDir={dir} initialParty={party} today={isoDate()} />
+      <PaymentForm parties={parties} dues={dues} initialDir={dir} initialParty={party} initialDoc={doc} today={isoDate()} />
     </>
   );
 }

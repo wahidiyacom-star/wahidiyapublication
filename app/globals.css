@@ -512,3 +512,8 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   box-shadow: var(--shadow-lg);
 }
 
+
+/* আদায় ফর্ম: কোন চালানের বাকি */
+.due-pick { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
+.due-pick > span { flex: 1; }
+.due-pick:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
