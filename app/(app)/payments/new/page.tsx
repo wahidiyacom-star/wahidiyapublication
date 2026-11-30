@@ -14,8 +14,8 @@ export default async function NewPayment({ searchParams }: { searchParams: Searc
   const dir = sp(s.dir) === "out" ? "out" : "in";
   const party = Number(sp(s.party)) || 0;
   const [parties, dues] = await Promise.all([
-    query<{ id: number; name: string; kind: string; balance: number }>(
-      `select p.id, p.name, p.kind, coalesce(b.balance, 0)::float8 as balance
+    query<{ id: number; name: string; kind: string; phone: string | null; balance: number }>(
+      `select p.id, p.name, p.kind, p.phone, coalesce(b.balance, 0)::float8 as balance
          from parties p left join party_balances b on b.party_id = p.id
         where p.active or p.id = $1 order by p.name`, [party]),
     party ? partyDues(party) : Promise.resolve([]),

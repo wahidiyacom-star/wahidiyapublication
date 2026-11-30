@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { startTransition, useActionState, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/components/Icon";
+import { PartyPicker } from "@/components/PartyPicker";
 import { createDocument, updateDocument } from "@/lib/actions/documents";
 import { DOC_TYPES, PAY_METHODS, type DocType } from "@/lib/constants";
 import { num, price, tk } from "@/lib/format";
 import type { BookOption } from "@/lib/queries";
 
 type Loc = { id: number; name: string };
-type Party = { id: number; name: string; kind: string; default_discount: number };
+type Party = { id: number; name: string; kind: string; phone?: string | null; default_discount: number };
 /**
  * price = মুদ্রিত মূল্য, disc = ছাড় %, sale = বিক্রয় মূল্য (প্রতি কপি)। disc ও sale একে অপরের সাথে মিলে থাকে।
  * own = বইটির উৎপাদক নিজে নিচ্ছেন — শুধু স্টক কমে, মূল্য নেই।
@@ -241,10 +242,9 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                   <label htmlFor="party">
                     {partyLabel}{needsParty ? <span className="req">*</span> : <span className="muted small"> (ঐচ্ছিক)</span>}
                   </label>
-                  <select className="select" id="party" value={partyId} onChange={(e) => choosePartyId(Number(e.target.value))} required={needsParty}>
-                    <option value={0}>{needsParty ? "বেছে নিন…" : "— নির্দিষ্ট নয় —"}</option>
-                    {partyChoices.map((p) => <option key={p.id} value={p.id}>{p.name}{p.kind === "producer" ? " · উৎপাদক" : p.default_discount ? ` (${p.default_discount}% ছাড়)` : ""}</option>)}
-                  </select>
+                  <PartyPicker id="party" parties={partyChoices} value={partyId} onChange={choosePartyId} required={needsParty}
+                    noneLabel={needsParty ? undefined : "— নির্দিষ্ট নয় —"}
+                    meta={(p) => (p.kind !== "producer" && p.default_discount ? `${p.default_discount}% ছাড়` : "")} />
                   {parties.length === 0 && <p className="hint">কোনো পার্টি নেই — <Link className="link" href="/parties/new">যোগ করুন</Link></p>}
                   {priced && type !== "receive" && party && (
                     <p className="hint">

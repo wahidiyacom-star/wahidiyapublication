@@ -107,8 +107,8 @@ export async function producerOptions() {
   );
 }
 export async function partyOptions(include: number[] = []) {
-  return query<{ id: number; name: string; kind: string; default_discount: number }>(
-    `select id, name, kind, default_discount::float8 as default_discount from parties
+  return query<{ id: number; name: string; kind: string; phone: string | null; default_discount: number }>(
+    `select id, name, kind, phone, default_discount::float8 as default_discount from parties
       where active or id = any($1::int[]) order by name`,
     [include],
   );

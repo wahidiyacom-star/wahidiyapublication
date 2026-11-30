@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionForm } from "@/components/ActionForm";
+import { PartyPicker } from "@/components/PartyPicker";
 import { createPayment, partyDues as fetchDues } from "@/lib/actions/payments";
 import { PAY_METHODS, balanceLabel } from "@/lib/constants";
 import { date, tk } from "@/lib/format";
 
-type P = { id: number; name: string; kind: string; balance: number };
+type P = { id: number; name: string; kind: string; phone?: string | null; balance: number };
 type Due = { id: number; doc_no: string; doc_date: string; party_id: number; type: string; total: number; due: number };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -59,14 +60,8 @@ export function PaymentForm({ parties, dues, initialDir, initialParty, today }: 
             </div>
             <div className="field col-8">
               <label htmlFor="party_id">পার্টি<span className="req">*</span></label>
-              <select className="select" id="party_id" name="party_id" value={partyId} onChange={(e) => setPartyId(Number(e.target.value))} required>
-                <option value={0}>বেছে নিন…</option>
-                {sorted.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}{Math.abs(p.balance) > 0.004 ? ` — ${balanceLabel(p.balance)} ${tk(Math.abs(p.balance))}` : ""}
-                  </option>
-                ))}
-              </select>
+              <PartyPicker id="party_id" name="party_id" parties={sorted} value={partyId} onChange={setPartyId} required
+                meta={(p) => (Math.abs(p.balance) > 0.004 ? `${balanceLabel(p.balance)} ${tk(Math.abs(p.balance))}` : "")} />
             </div>
             <div className="field col-4">
               <label htmlFor="pay_date">তারিখ<span className="req">*</span></label>

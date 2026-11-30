@@ -4,6 +4,7 @@ import { Icon } from "@/components/Icon";
 import { Empty, PageHeader, PayBadge, Pager, TypeBadge } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { date, num, tk } from "@/lib/format";
+import { PartyFilter } from "@/components/PartyPicker";
 import { listDocuments, locationOptions, partyOptions } from "@/lib/queries";
 import { DOC_TYPES, DOC_TYPE_KEYS, PAGE_SIZE, isDocType, sp, type SearchParams } from "@/lib/constants";
 
@@ -53,10 +54,7 @@ export default async function Documents({ searchParams }: { searchParams: Search
             <Icon name="search" size={16} />
             <input className="input" name="q" defaultValue={f.q} placeholder="চালান নং, রেফারেন্স বা পার্টি" aria-label="খুঁজুন" />
           </div>
-          <AutoSubmitSelect className="select" name="party" defaultValue={f.party} aria-label="পার্টি">
-            <option value="">সব পার্টি</option>
-            {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </AutoSubmitSelect>
+          <PartyFilter parties={parties} defaultValue={Number(f.party) || 0} />
           <AutoSubmitSelect className="select" name="location" defaultValue={f.location} aria-label="লোকেশন">
             <option value="">সব লোকেশন</option>
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
