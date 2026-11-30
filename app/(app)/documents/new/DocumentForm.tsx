@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/components/Icon";
-import { createDocument } from "@/lib/actions/documents";
+import { createDocument, updateDocument } from "@/lib/actions/documents";
 import { DOC_TYPES, type DocType } from "@/lib/constants";
 import { num, price, tk } from "@/lib/format";
 import type { BookOption } from "@/lib/queries";
@@ -23,11 +23,21 @@ const discFrom = (mrp: string, sale: string) => {
   return m > 0 ? fmt(Math.min(100, Math.max(0, (1 - sv / m) * 100))) : "0";
 };
 
-export function DocumentForm({ type, books, locations, parties, stock, initialBook, initialParty = 0, today }: {
+/** এডিটের সময় বিদ্যমান চালানের তথ্য */
+export type DocInitial = {
+  id: number; doc_no: string; doc_date: string; from_location_id: number | null; to_location_id: number | null;
+  party_id: number | null; reference: string | null; note: string | null;
+  lines: { book_id: number; qty: number; unit_price: number; discount_pct: number; sale_price: number }[];
+};
+
+export function DocumentForm({ type, books, locations, parties, stock, initialBook, initialParty = 0, today, initial }: {
   type: DocType; books: BookOption[]; locations: Loc[]; parties: Party[];
   stock: { b: number; l: number; q: number }[]; initialBook: number | null; initialParty?: number; today: string;
+  /** দেওয়া থাকলে ফর্মটি এডিট মোডে চলে */
+  initial?: DocInitial;
 }) {
-  const [state, run, pending] = useActionState(createDocument, {});
+  const editing = Boolean(initial);
+  const [state, run, pending] = useActionState(initial ? updateDocument.bind(null, initial.id) : createDocument, {});
   const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
   const stockMap = useMemo(() => new Map(stock.map((s) => [`${s.b}:${s.l}`, s.q])), [stock]);
   const priced = type === "receive" || type === "dispatch" || type === "return";
@@ -36,12 +46,13 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
   const needsParty = priced;
 
   const first = locations[0]?.id ?? 0;
-  const [from, setFrom] = useState<number>(first);
-  const [to, setTo] = useState<number>(type === "transfer" ? (locations[1]?.id ?? 0) : first);
-  const [partyId, setPartyId] = useState<number>(parties.some((p) => p.id === initialParty) ? initialParty : 0);
-  const [docDate, setDocDate] = useState(today);
-  const [reference, setReference] = useState("");
-  const [note, setNote] = useState("");
+  const [from, setFrom] = useState<number>(initial?.from_location_id ?? first);
+  const [to, setTo] = useState<number>(initial?.to_location_id ?? (type === "transfer" ? (locations[1]?.id ?? 0) : first));
+  const [partyId, setPartyId] = useState<number>(
+    initial ? initial.party_id ?? 0 : parties.some((p) => p.id === initialParty) ? initialParty : 0);
+  const [docDate, setDocDate] = useState(initial?.doc_date ?? today);
+  const [reference, setReference] = useState(initial?.reference ?? "");
+  const [note, setNote] = useState(initial?.note ?? "");
   const keyRef = useRef(1);
 
   /**
@@ -72,7 +83,15 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
     return { price: String(b.mrp), disc: discFrom(String(b.mrp), sale), sale, producerRate: false };
   };
   const newLine = (bookId: number): Line => ({ key: keyRef.current++, bookId, qty: "", ...pricing(bookId, partyId) });
-  const [lines, setLines] = useState<Line[]>(() => (initialBook && bookById.has(initialBook) ? [newLine(initialBook)] : []));
+  const [lines, setLines] = useState<Line[]>(() => {
+    if (initial) {
+      return initial.lines.map((l) => ({
+        key: keyRef.current++, bookId: l.book_id, qty: String(l.qty), price: String(l.unit_price),
+        disc: String(l.discount_pct), sale: String(l.sale_price), producerRate: false,
+      }));
+    }
+    return initialBook && bookById.has(initialBook) ? [newLine(initialBook)] : [];
+  });
 
   const outLoc = type === "adjust" ? to : from;
   const checkOut = type === "dispatch" || type === "transfer" || type === "adjust";
@@ -295,9 +314,9 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
               {anyShort && <p className="small" style={{ color: "var(--danger)" }}>কিছু বইয়ের মজুদ যথেষ্ট নেই।</p>}
               {needsParty && !partyId && lines.length > 0 && <p className="small muted">পার্টি বেছে নিন।</p>}
               <button className="btn btn-primary btn-block" type="submit" disabled={missing || pending}>
-                {pending ? "সেভ হচ্ছে…" : `${DOC_TYPES[type].label} সেভ করুন`}
+                {pending ? "সেভ হচ্ছে…" : editing ? "পরিবর্তন সেভ করুন" : `${DOC_TYPES[type].label} সেভ করুন`}
               </button>
-              <Link className="btn btn-ghost btn-block" href="/documents">বাতিল</Link>
+              <Link className="btn btn-ghost btn-block" href={initial ? `/documents/${initial.id}` : "/documents"}>বাতিল</Link>
             </div>
           </section>
         </aside>

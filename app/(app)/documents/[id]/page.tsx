@@ -3,30 +3,35 @@ import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/ClientBits";
 import { Icon } from "@/components/Icon";
 import { PageHeader, TypeBadge } from "@/components/ui";
-import { voidDocument } from "@/lib/actions/documents";
+import { deleteDocument, voidDocument } from "@/lib/actions/documents";
 import { requireUser } from "@/lib/auth";
 import { one, query } from "@/lib/db";
 import { date, num, price, tk } from "@/lib/format";
 import { DOC_TYPES, isDocType, sp, type SearchParams } from "@/lib/constants";
 import { getOrg } from "@/lib/org";
 import { VoidForm } from "./VoidForm";
+import { DeleteForm } from "./DeleteForm";
 
 export const metadata = { title: "চালান" };
 
 export default async function DocumentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   const user = await requireUser();
   const id = Number((await params).id);
-  const saved = sp((await searchParams).saved) === "1";
+  const sq = await searchParams;
+  const saved = sp(sq.saved) === "1";
+  const updated = sp(sq.updated) === "1";
   if (!Number.isInteger(id)) notFound();
   const [d, lines] = await Promise.all([
     one(`select d.*, p.name as party_name, p.phone as party_phone, p.address as party_address,
-                fl.name as from_name, tl.name as to_name, cu.name as created_by_name, vu.name as voided_by_name
+                fl.name as from_name, tl.name as to_name, cu.name as created_by_name, vu.name as voided_by_name,
+                uu.name as updated_by_name
            from documents d
            left join parties p on p.id = d.party_id
            left join locations fl on fl.id = d.from_location_id
            left join locations tl on tl.id = d.to_location_id
            left join users cu on cu.id = d.created_by
            left join users vu on vu.id = d.voided_by
+           left join users uu on uu.id = d.updated_by
           where d.id = $1`, [id]),
     query<{ book_id: number; title: string; author: string; isbn: string | null; qty: number; unit_price: number; discount_pct: number; sale_price: number }>(
       `select l.book_id, b.title, b.author, b.isbn, l.qty, l.unit_price::float8 as unit_price,
@@ -59,6 +64,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
             <Link className="btn btn-primary" href={`/documents/new?type=${type}`}><Icon name="plus" size={16} />নতুন {t.short}</Link>
           </>}
         />
+        {updated && <div className="alert alert-ok"><Icon name="check" size={17} />চালান এডিট হয়েছে এবং স্টক নতুন করে হিসাব হয়েছে।</div>}
         {saved && <div className="alert alert-ok"><Icon name="check" size={17} />{t.label} সেভ হয়েছে এবং স্টক হালনাগাদ হয়েছে।</div>}
         {isVoid && (
           <div className="alert alert-error"><Icon name="alert" size={17} />
@@ -163,10 +169,15 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                 {priced && <><dt>নিট মূল্য</dt><dd>{tk(net)}</dd></>}
                 <dt>লিখেছেন</dt><dd>{d.created_by_name ?? "—"}</dd>
                 <dt>সময়</dt><dd>{date(d.created_at)}</dd>
+                {d.updated_at && <><dt>শেষ এডিট</dt><dd>{d.updated_by_name ?? "—"}, {date(d.updated_at)}</dd></>}
               </dl>
             </div>
-            {!isVoid && user.role === "admin" && (
-              <div className="card-foot"><VoidForm action={voidDocument.bind(null, id)} /></div>
+            {user.role === "admin" && (
+              <div className="card-foot stack" style={{ gap: 8 }}>
+                {!isVoid && <Link className="btn btn-block" href={`/documents/${id}/edit`}><Icon name="edit" size={16} />চালান এডিট করুন</Link>}
+                {!isVoid && <VoidForm action={voidDocument.bind(null, id)} />}
+                <DeleteForm action={deleteDocument.bind(null, id)} docNo={d.doc_no} />
+              </div>
             )}
           </section>
         </aside>

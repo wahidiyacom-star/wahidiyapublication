@@ -26,6 +26,13 @@ export const date = (d: unknown) => {
   const x = toDate(d);
   return x && !isNaN(+x) ? dateFmt.format(x) : "—";
 };
+const dateTimeFmt = new Intl.DateTimeFormat("bn-BD-u-nu-latn", {
+  day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka",
+});
+export const dateTime = (d: unknown) => {
+  const x = toDate(d);
+  return x && !isNaN(+x) ? dateTimeFmt.format(x) : "—";
+};
 export const monthName = (d: unknown) => {
   const x = toDate(d);
   return x ? monthFmt.format(x) : "";

@@ -17,6 +17,7 @@ export default async function Documents({ searchParams }: { searchParams: Search
     from: sp(s.from), to: sp(s.to), status: ["posted", "void"].includes(sp(s.status)) ? sp(s.status) : "",
   };
   const page = Math.max(1, Number(sp(s.page)) || 1);
+  const deleted = sp(s.deleted);
   const [{ rows, total }, parties, locations] = await Promise.all([
     listDocuments({ ...f, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
     partyOptions(), locationOptions(),
@@ -36,6 +37,7 @@ export default async function Documents({ searchParams }: { searchParams: Search
         sub="প্রতিটি স্টক নড়াচড়ার লিখিত রেকর্ড। বাতিল চালানও এখানে থাকে, স্টকে গোনা হয় না।"
         actions={<Link className="btn btn-primary" href="/documents/new?type=dispatch"><Icon name="plus" size={16} />নতুন চালান</Link>}
       />
+      {deleted && <div className="alert alert-ok"><Icon name="check" size={17} /><span><b className="mono">{deleted}</b> মুছে ফেলা হয়েছে এবং স্টক নতুন করে হিসাব হয়েছে। আগের অবস্থা অডিট লগে আছে।</span></div>}
       <div style={{ marginBottom: 14, overflowX: "auto" }}>
         <nav className="tabs" aria-label="ধরন">
           <Link href={tabHref("")} aria-current={!f.type ? "page" : undefined}>সব</Link>

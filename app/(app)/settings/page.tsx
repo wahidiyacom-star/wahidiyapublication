@@ -3,7 +3,8 @@ import { Field, PageHeader } from "@/components/ui";
 import { addUser, changePassword, setUserActive } from "@/lib/actions/users";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { date } from "@/lib/format";
+import Link from "next/link";
+import { date, dateTime } from "@/lib/format";
 import { getOrg } from "@/lib/org";
 import { OrgForm } from "./OrgForm";
 
@@ -12,6 +13,13 @@ export const metadata = { title: "সেটিংস" };
 export default async function Settings() {
   const me = await requireUser();
   const org = await getOrg();
+  const audit = me.role === "admin"
+    ? await query<{ id: number; at: string; action: string; document_id: number; doc_no: string | null; reason: string | null; user_name: string | null; exists: boolean }>(
+        `select a.id, a.at, a.action, a.document_id, a.doc_no, a.reason, u.name as user_name,
+                exists (select 1 from documents d where d.id = a.document_id) as exists
+           from audit_log a left join users u on u.id = a.user_id
+          order by a.at desc limit 30`).catch(() => [])
+    : [];
   const users = me.role === "admin"
     ? await query<{ id: number; name: string; email: string; role: string; active: boolean; created_at: string }>(
         `select id, name, email, role, active, created_at from users order by active desc, name`)
@@ -90,6 +98,29 @@ export default async function Settings() {
           </div>
         </section>
       </div>
+      {me.role === "admin" && (
+        <section className="card" style={{ marginTop: 18 }} id="audit">
+          <div className="card-head"><div><h2>অডিট লগ</h2><p>চালান এডিট, বাতিল ও মোছার সর্বশেষ ৩০টি রেকর্ড; প্রতিটির আগের অবস্থা ডেটাবেসে সংরক্ষিত</p></div></div>
+          {audit.length === 0 ? <p className="card-body muted">এখনো কোনো এডিট, বাতিল বা মোছা হয়নি।</p> : (
+            <div className="table-wrap">
+              <table className="responsive">
+                <thead><tr><th>সময়</th><th>কাজ</th><th>চালান</th><th>ব্যবহারকারী</th><th>কারণ</th></tr></thead>
+                <tbody>
+                  {audit.map((a) => (
+                    <tr key={a.id}>
+                      <td className="nowrap">{dateTime(a.at)}</td>
+                      <td><span className={`badge plain ${a.action === "delete" ? "tone-danger" : a.action === "void" ? "tone-warn" : "tone-out"}`}>{a.action === "delete" ? "মুছে ফেলা" : a.action === "void" ? "বাতিল" : "এডিট"}</span></td>
+                      <td className="mono">{a.exists ? <Link className="link" href={`/documents/${a.document_id}`}>{a.doc_no}</Link> : a.doc_no}</td>
+                      <td>{a.user_name ?? "—"}</td>
+                      <td className="full">{a.reason ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </>
   );
 }

@@ -58,19 +58,22 @@ export type BookOption = {
   sale_rate: number;
 };
 
-export async function bookOptions() {
+/** সক্রিয় বই; include দিলে সেই বইগুলো আর্কাইভ হলেও আসে (পুরনো চালান এডিটের জন্য) */
+export async function bookOptions(include: number[] = []) {
   return query<BookOption>(
     `select b.id, b.title, b.author, b.isbn, b.mrp::float8 as mrp, b.cost::float8 as cost, b.producer_id,
             b.sale_rate::float8 as sale_rate,
             coalesce((select l.unit_price from document_lines l join documents d on d.id = l.document_id
                        where l.book_id = b.id and d.type = 'receive' and d.status = 'posted' and l.unit_price > 0
                        order by d.doc_date desc, d.id desc limit 1), b.cost)::float8 as stock_price
-       from books b where b.active order by b.title`,
+       from books b where b.active or b.id = any($1::int[]) order by b.title`,
+    [include],
   );
 }
-export async function locationOptions() {
+export async function locationOptions(include: number[] = []) {
   return query<{ id: number; name: string; kind: string }>(
-    `select id, name, kind from locations where active order by (kind <> 'warehouse'), name`,
+    `select id, name, kind from locations where active or id = any($1::int[]) order by (kind <> 'warehouse'), name`,
+    [include],
   );
 }
 export async function producerOptions() {
@@ -78,9 +81,11 @@ export async function producerOptions() {
     `select id, name from parties where kind = 'producer' and active order by name`,
   );
 }
-export async function partyOptions() {
+export async function partyOptions(include: number[] = []) {
   return query<{ id: number; name: string; kind: string; default_discount: number }>(
-    `select id, name, kind, default_discount::float8 as default_discount from parties where active order by name`,
+    `select id, name, kind, default_discount::float8 as default_discount from parties
+      where active or id = any($1::int[]) order by name`,
+    [include],
   );
 }
 
