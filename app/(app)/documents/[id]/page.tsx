@@ -34,10 +34,11 @@ export default async function DocumentPage({ params, searchParams }: { params: P
            left join users vu on vu.id = d.voided_by
            left join users uu on uu.id = d.updated_by
           where d.id = $1`, [id]),
-    query<{ book_id: number; title: string; author: string; isbn: string | null; qty: number; unit_price: number; discount_pct: number; sale_price: number; own: boolean }>(
+    query<{ book_id: number; title: string; author: string; isbn: string | null; qty: number; unit_price: number; discount_pct: number; sale_price: number; own: boolean; unit_cost: number }>(
       `select l.book_id, b.title, b.author, b.isbn, l.qty, l.unit_price::float8 as unit_price,
               l.discount_pct::float8 as discount_pct, l.sale_price::float8 as sale_price,
-              (b.producer_id is not null and b.producer_id = d.party_id and d.type in ('dispatch','return')) as own
+              (b.producer_id is not null and b.producer_id = d.party_id and d.type in ('dispatch','return')) as own,
+              coalesce(l.unit_cost, b.cost)::float8 as unit_cost
          from document_lines l join books b on b.id = l.book_id join documents d on d.id = l.document_id
         where l.document_id = $1 order by l.id`, [id]),
     query<{ label: string; amount: number }>(
@@ -70,6 +71,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
     : due < payable - 0.004 ? <span className="badge tone-warn">আংশিক বাকি {tk(due)}</span>
     : <span className="badge tone-danger">বাকি {tk(due)}</span>;
   const giftValue = isGift ? lines.reduce((a, l) => a + l.qty * l.unit_price, 0) : 0;
+  const costValue = lines.reduce((a, l) => a + Math.abs(l.qty) * l.unit_cost, 0);
   const copies = lines.reduce((a, l) => a + Math.abs(l.qty), 0);
   const isVoid = d.status === "void";
   const org = await getOrg();
@@ -217,7 +219,8 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                 <dt>কপি</dt><dd>{num(copies)}</dd>
                 {priced && <><dt>{charges.length ? "মোট (চার্জসহ)" : "নিট মূল্য"}</dt><dd>{tk(payable)}</dd></>}
                 {statusBadge && <><dt>পরিশোধ</dt><dd>{statusBadge}</dd></>}
-                {isGift && <><dt>উপহারের মূল্য</dt><dd>{tk(giftValue)} <span className="muted small">(মুদ্রিত মূল্যে)</span></dd></>}
+                {isGift && <><dt>উৎপাদন মূল্য</dt><dd><b>{tk(costValue)}</b></dd><dt>মুদ্রিত মূল্যে</dt><dd>{tk(giftValue)}</dd></>}
+                {type === "dispatch" && payable > 0 && <><dt>উৎপাদন খরচ</dt><dd>{tk(costValue)} <span className="muted small">· লাভ {tk(net - costValue)}</span></dd></>}
                 <dt>লিখেছেন</dt><dd>{d.created_by_name ?? "—"}</dd>
                 <dt>সময়</dt><dd>{date(d.created_at)}</dd>
                 {d.updated_at && <><dt>শেষ এডিট</dt><dd>{d.updated_by_name ?? "—"}, {date(d.updated_at)}</dd></>}

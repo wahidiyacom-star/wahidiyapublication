@@ -123,21 +123,23 @@ async function StockTab({ location, cat, producer }: { location: string; cat: st
 
 async function SalesTab({ from, to, producer }: { from: string; to: string; producer: string }) {
   const [rows, producers] = await Promise.all([salesReport(from, to, producer), producerOptions()]);
-  const t = rows.reduce((a, r) => ({ sold: a.sold + r.sold, ret: a.ret + r.returned, value: a.value + r.value }), { sold: 0, ret: 0, value: 0 });
+  const t = rows.reduce((a, r) => ({ sold: a.sold + r.sold, ret: a.ret + r.returned, value: a.value + r.value, cost: a.cost + r.cost }), { sold: 0, ret: 0, value: 0, cost: 0 });
   return (
     <>
       <div className="stats">
         <div className="card stat"><div className="label">প্রেরণ</div><div className="value">{num(t.sold)}</div><div className="foot">কপি</div></div>
         <div className="card stat"><div className="label">ফেরত</div><div className="value">{num(t.ret)}</div><div className="foot">{t.sold ? `${Math.round((t.ret / t.sold) * 100)}% ফেরত হার` : "—"}</div></div>
         <div className="card stat"><div className="label">নিট বিক্রি</div><div className="value">{num(t.sold - t.ret)}</div><div className="foot">কপি</div></div>
-        <div className="card stat"><div className="label">নিট বিক্রয় মূল্য</div><div className="value">{tk(t.value)}</div><div className="foot">ছাড়ের পর</div></div>
+        <div className="card stat"><div className="label">নিট বিক্রয় মূল্য</div><div className="value">{tk(t.value)}</div><div className="foot">ছাড়ের পর · উৎপাদন খরচ {tk(t.cost)}</div></div>
+        <div className="card stat"><div className="label">মোট লাভ</div><div className="value" style={{ color: t.value - t.cost >= 0 ? "var(--ok)" : "var(--danger)" }}>{tk(t.value - t.cost)}</div>
+          <div className="foot">{t.value > 0 ? `বিক্রয়ের ${Math.round(((t.value - t.cost) / t.value) * 100)}%` : "—"} · চার্জ/ছাড় বাদে</div></div>
       </div>
       <section className="card">
         <RangeForm r="sales" from={from} to={to} extra={<ProducerSelect producers={producers} value={producer} />} />
         {rows.length === 0 ? <Empty icon="chart" title="এই সময়ে কোনো বিক্রয় নেই" /> : (
           <div className="table-wrap">
             <table className="responsive">
-              <thead><tr><th>বই</th><th className="num">প্রেরণ</th><th className="num">ফেরত</th><th className="num">নিট কপি</th><th className="num">নিট বিক্রয়</th></tr></thead>
+              <thead><tr><th>বই</th><th className="num">প্রেরণ</th><th className="num">ফেরত</th><th className="num">নিট কপি</th><th className="num">নিট বিক্রয়</th><th className="num">উৎপাদন খরচ</th><th className="num">লাভ</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
@@ -146,6 +148,8 @@ async function SalesTab({ from, to, producer }: { from: string; to: string; prod
                     <td className="num hide-sm">{num(r.returned)}</td>
                     <td className="num"><b>{num(r.sold - r.returned)}</b></td>
                     <td className="num">{tk(r.value)}</td>
+                    <td className="num hide-sm">{tk(r.cost)}</td>
+                    <td className="num"><b style={{ color: r.value - r.cost >= 0 ? "var(--ok)" : "var(--danger)" }}>{tk(r.value - r.cost)}</b></td>
                   </tr>
                 ))}
               </tbody>
@@ -279,37 +283,81 @@ async function PaymentsTab({ from, to }: { from: string; to: string }) {
 }
 
 async function GiftsTab({ from, to }: { from: string; to: string }) {
-  const rows = await giftsReport(from, to);
-  const t = rows.reduce((a, r) => ({ copies: a.copies + r.copies, mrp: a.mrp + r.mrp_value, cost: a.cost + r.cost_value }), { copies: 0, mrp: 0, cost: 0 });
+  const { docs, byBook, byRecipient } = await giftsReport(from, to);
+  const t = docs.reduce((a, r) => ({ copies: a.copies + r.copies, mrp: a.mrp + r.mrp_value, cost: a.cost + r.cost_value }), { copies: 0, mrp: 0, cost: 0 });
+  const maxBook = Math.max(1, ...byBook.map((b) => b.cost_value));
   return (
     <>
       <div className="stats">
-        <div className="card stat"><div className="label">উপহার দেওয়া কপি</div><div className="value">{num(t.copies)}</div><div className="foot">{num(rows.length)}টি উপহার চালান</div></div>
+        <div className="card stat"><div className="label"><Icon name="gift" size={15} />উপহারের উৎপাদন মূল্য</div><div className="value">{tk(t.cost)}</div><div className="foot">ছাপা-বাঁধাইয়ের আসল খরচ</div></div>
         <div className="card stat"><div className="label">মুদ্রিত মূল্যে</div><div className="value">{tk(t.mrp)}</div><div className="foot">বাজারমূল্য</div></div>
-        <div className="card stat"><div className="label">খরচ (গুদামজাত/উৎপাদন মূল্যে)</div><div className="value">{tk(t.cost)}</div><div className="foot">প্রতিষ্ঠানের আসল খরচ</div></div>
+        <div className="card stat"><div className="label">উপহার দেওয়া কপি</div><div className="value">{num(t.copies)}</div><div className="foot">{num(docs.length)}টি উপহার চালান · {num(byRecipient.length)} প্রাপক</div></div>
       </div>
-      <section className="card">
-        <RangeForm r="gifts" from={from} to={to} />
-        {rows.length === 0 ? <Empty icon="gift" title="এই সময়ে কোনো উপহার নেই" action={<Link className="btn btn-primary" href="/documents/new?type=gift">উপহার লিখুন</Link>} /> : (
-          <div className="table-wrap">
-            <table className="responsive">
-              <thead><tr><th>চালান</th><th>তারিখ</th><th>প্রাপক / কারণ</th><th className="num">কপি</th><th className="num">মুদ্রিত মূল্যে</th><th className="num">খরচ</th></tr></thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
-                    <td><Link className="link mono" href={`/documents/${r.id}`}>{r.doc_no}</Link></td>
-                    <td className="nowrap">{date(r.doc_date)}</td>
-                    <td className="full">{r.recipient ?? "—"}{r.note && <div className="meta">{r.note}</div>}</td>
-                    <td className="num">{num(r.copies)}</td>
-                    <td className="num hide-sm">{tk(r.mrp_value)}</td>
-                    <td className="num">{tk(r.cost_value)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      {docs.length === 0 ? (
+        <section className="card">
+          <RangeForm r="gifts" from={from} to={to} />
+          <Empty icon="gift" title="এই সময়ে কোনো উপহার নেই" action={<Link className="btn btn-primary" href="/documents/new?type=gift">উপহার লিখুন</Link>} />
+        </section>
+      ) : (
+        <>
+          <section className="card" style={{ marginBottom: 18 }}>
+            <RangeForm r="gifts" from={from} to={to} />
+            <div className="grid-2" style={{ padding: 18 }}>
+              <div>
+                <h3 style={{ marginBottom: 12 }}>বইভিত্তিক</h3>
+                <div className="bars">
+                  {byBook.map((b) => (
+                    <Link key={b.id} href={`/books/${b.id}`} className="bar-row">
+                      <div className="top"><span>{b.title}</span><span className="num">{tk(b.cost_value)}</span></div>
+                      <div className="bar-track"><div className="bar-fill" style={{ width: `${(b.cost_value / maxBook) * 100}%` }} /></div>
+                      <div className="meta small muted" style={{ marginTop: 4 }}>{num(b.copies)} কপি · মুদ্রিত মূল্যে {tk(b.mrp_value)}</div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h3 style={{ marginBottom: 12 }}>প্রাপকভিত্তিক</h3>
+                <table>
+                  <thead><tr><th>প্রাপক</th><th className="num">কপি</th><th className="num">উৎপাদন মূল্য</th></tr></thead>
+                  <tbody>
+                    {byRecipient.map((r, i) => (
+                      <tr key={r.id ?? `none-${i}`}>
+                        <td>
+                          {r.id ? <Link className="row-link" href={`/parties/${r.id}`}><span className="title">{r.name}</span></Link> : <span className="muted">প্রাপক নির্দিষ্ট নয়</span>}
+                          <div className="meta">{r.kind ? PARTY_KINDS[r.kind] : ""}{r.gifts > 1 ? ` · ${num(r.gifts)} বার` : ""}</div>
+                        </td>
+                        <td className="num">{num(r.copies)}</td>
+                        <td className="num"><b>{tk(r.cost_value)}</b></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+          <section className="card">
+            <div className="card-head"><h2>উপহার চালান</h2></div>
+            <div className="table-wrap">
+              <table className="responsive">
+                <thead><tr><th>চালান</th><th>তারিখ</th><th>প্রাপক / কারণ</th><th className="num">কপি</th><th className="num">উৎপাদন মূল্য</th><th className="num">মুদ্রিত মূল্যে</th></tr></thead>
+                <tbody>
+                  {docs.map((r) => (
+                    <tr key={r.id}>
+                      <td><Link className="link mono" href={`/documents/${r.id}`}>{r.doc_no}</Link></td>
+                      <td className="nowrap">{date(r.doc_date)}</td>
+                      <td className="full">{r.recipient ?? "—"}{r.note && <div className="meta">{r.note}</div>}</td>
+                      <td className="num">{num(r.copies)}</td>
+                      <td className="num"><b>{tk(r.cost_value)}</b></td>
+                      <td className="num hide-sm">{tk(r.mrp_value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot><tr><td colSpan={3}>মোট</td><td className="num">{num(t.copies)}</td><td className="num">{tk(t.cost)}</td><td className="num hide-sm">{tk(t.mrp)}</td></tr></tfoot>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
     </>
   );
 }

@@ -110,7 +110,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
             <div className="card-head"><h2>তথ্য</h2></div>
             <div className="card-body">
               <dl className="dl">
-                <dt>উৎপাদক</dt><dd>{b.producer_id ? <Link className="link" href={`/parties/${b.producer_id}`}>{b.producer_name}</Link> : "নিজস্ব"}</dd>
+                <dt>উৎপাদক</dt><dd>{b.producer_id ? <Link className="link" href={`/parties/${b.producer_id}`}>{b.producer_name}</Link> : "নিজস্ব প্রকাশনা"}</dd>
                 <dt>ISBN</dt><dd className="mono">{b.isbn ?? "—"}</dd>
                 <dt>ক্যাটাগরি</dt><dd>{b.category ?? "—"}</dd>
                 <dt>বাঁধাই</dt><dd>{b.format}</dd>
@@ -119,7 +119,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
                 <dt>মুদ্রিত মূল্য</dt><dd>{price(b.mrp)}</dd>
                 <dt>খুচরা দর</dt><dd>{price(b.sale_rate)}{b.sale_discount ? <span className="muted"> ({b.sale_discount}% কমিশন)</span> : null}</dd>
                 <dt>পাইকারী দর</dt><dd>{price(b.wholesale_rate)}{b.wholesale_discount ? <span className="muted"> ({b.wholesale_discount}% কমিশন)</span> : null}</dd>
-                <dt>গুদামজাত মূল্য</dt><dd>{price(b.cost)}</dd>
+                <dt>উৎপাদন খরচ</dt><dd>{price(b.cost)}</dd>
                 <dt>মজুদের মূল্য</dt><dd>{tk(Math.max(0, total) * b.cost)}</dd>
               </dl>
             </div>

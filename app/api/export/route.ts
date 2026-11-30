@@ -27,8 +27,8 @@ export async function GET(req: Request) {
     rows = data.map((b) => [b.title, b.author, b.isbn, b.category, ...b.byLoc, b.total, b.cost, b.value.toFixed(2)]);
     name = `stock-${to}`;
   } else if (r === "sales") {
-    head = ["বই", "লেখক", "ISBN", "প্রেরণ", "ফেরত", "নিট কপি", "নিট বিক্রয় (৳)"];
-    rows = (await salesReport(from, to, url.searchParams.get("producer") ?? "")).map((s) => [s.title, s.author, s.isbn, s.sold, s.returned, s.sold - s.returned, s.value.toFixed(2)]);
+    head = ["বই", "লেখক", "ISBN", "প্রেরণ", "ফেরত", "নিট কপি", "নিট বিক্রয় (৳)", "উৎপাদন খরচ (৳)", "মোট লাভ (৳)"];
+    rows = (await salesReport(from, to, url.searchParams.get("producer") ?? "")).map((s) => [s.title, s.author, s.isbn, s.sold, s.returned, s.sold - s.returned, s.value.toFixed(2), s.cost.toFixed(2), (s.value - s.cost).toFixed(2)]);
     name = `sales-by-title-${from}-to-${to}`;
   } else if (r === "parties") {
     head = ["পার্টি", "ধরন", "প্রেরণ কপি", "ফেরত কপি", "প্রেরণ মূল্য", "ফেরত মূল্য", "নিট বিক্রয় (৳)"];
@@ -56,8 +56,8 @@ export async function GET(req: Request) {
     rows = (await paymentsReport(from, to)).map((p) => [p.pay_no, String(p.pay_date).slice(0, 10), p.direction === "in" ? "আদায়" : "পরিশোধ", p.party, PAY_METHODS[p.method] ?? p.method, p.amount.toFixed(2), p.waiver.toFixed(2), p.reference]);
     name = `payments-${from}-to-${to}`;
   } else if (r === "gifts") {
-    head = ["চালান নং", "তারিখ", "প্রাপক", "নোট", "কপি", "মুদ্রিত মূল্যে", "খরচ"];
-    rows = (await giftsReport(from, to)).map((g) => [g.doc_no, String(g.doc_date).slice(0, 10), g.recipient, g.note, g.copies, g.mrp_value.toFixed(2), g.cost_value.toFixed(2)]);
+    head = ["চালান নং", "তারিখ", "প্রাপক", "প্রাপকের ধরন", "নোট", "কপি", "উৎপাদন খরচে", "মুদ্রিত মূল্যে"];
+    rows = (await giftsReport(from, to)).docs.map((g) => [g.doc_no, String(g.doc_date).slice(0, 10), g.recipient, g.kind ? PARTY_KINDS[g.kind] : "", g.note, g.copies, g.cost_value.toFixed(2), g.mrp_value.toFixed(2)]);
     name = `gifts-${from}-to-${to}`;
   } else if (r === "ledger") {
     const party = Number(url.searchParams.get("party"));

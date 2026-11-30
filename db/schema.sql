@@ -659,7 +659,8 @@ begin
   -- unit_price = মুদ্রিত মূল্য, discount_pct = ছাড় %, sale_price = বিক্রয় মূল্য (প্রতি কপি)
   -- উৎপাদক নিজের বই নিলে/ফেরত দিলে: মূল্য নেই (শুধু স্টক)।
   -- অন্যের হাতে উৎপাদকের বই গেলে (বিক্রয়/উপহার/ফেরত): producer_rate = গুদামজাত মূল্য (কনসাইনমেন্টে উৎপাদকের পাওনা)
-  insert into document_lines (document_id, book_id, qty, unit_price, discount_pct, sale_price, producer_id, producer_rate)
+  -- unit_cost = বইটির উৎপাদন খরচ (সর্বশেষ মুদ্রণ গ্রহণের দর) — উপহার ও লাভের হিসাবের জন্য সংরক্ষিত
+  insert into document_lines (document_id, book_id, qty, unit_price, discount_pct, sale_price, producer_id, producer_rate, unit_cost)
   select v_id, x.book_id, x.qty, x.mrp,
          case when x.own or v_type = 'gift' then 100
               when x.sale_in is not null and x.mrp > 0 then least(greatest(round((1 - x.sale_in / x.mrp) * 100, 2), 0), 100)
@@ -667,7 +668,8 @@ begin
          case when x.own or v_type = 'gift' then 0
               else round(greatest(coalesce(x.sale_in, x.mrp * (1 - x.disc / 100)), 0), 2) end,
          case when x.consign then x.producer_id end,
-         case when x.consign then _stock_price(x.book_id) end
+         case when x.consign then _stock_price(x.book_id) end,
+         case when v_type = 'receive' then x.mrp else _stock_price(x.book_id) end
     from (select (e->>'book_id')::int as book_id, (e->>'qty')::int as qty,
                  greatest(coalesce(nullif(e->>'unit_price','')::numeric, b.mrp), 0) as mrp,
                  least(greatest(coalesce(nullif(e->>'discount_pct','')::numeric, 0), 0), 100) as disc,
@@ -769,3 +771,30 @@ end $$;
 analyze;
 
 select _rebuild_party_balances();
+
+-- ---------------------------------------------------------------------
+-- মাইগ্রেশন ০১০: উৎপাদন খরচ সংরক্ষণ + লেখক/শুভাকাঙ্ক্ষী
+-- ---------------------------------------------------------------------
+alter table parties drop constraint if exists parties_kind_check;
+alter table parties add constraint parties_kind_check
+  check (kind in ('producer','press','bookshop','distributor','individual','author','wellwisher','other'));
+
+alter table document_lines add column if not exists unit_cost numeric(12,2);
+
+-- আগের লাইন: মুদ্রণ গ্রহণে দর নিজেই খরচ; বাকিগুলোতে সেই তারিখ পর্যন্ত সর্বশেষ মুদ্রণ গ্রহণের দর
+update document_lines l set unit_cost = l.unit_price
+  from documents d where d.id = l.document_id and d.type = 'receive' and l.unit_cost is null;
+create temp table _rcv as
+  select l.book_id, d.doc_date, d.id as doc_id, l.unit_price
+    from document_lines l join documents d on d.id = l.document_id
+   where d.type = 'receive' and d.status = 'posted' and l.unit_price > 0;
+create index on _rcv (book_id, doc_date desc, doc_id desc);
+analyze _rcv;
+update document_lines l set unit_cost = coalesce(
+    (select r.unit_price from _rcv r
+      where r.book_id = l.book_id and (r.doc_date, r.doc_id) <= (d.doc_date, d.id)
+      order by r.doc_date desc, r.doc_id desc limit 1), b.cost)
+  from documents d, books b
+ where d.id = l.document_id and b.id = l.book_id and d.type <> 'receive' and l.unit_cost is null;
+drop table _rcv;
+

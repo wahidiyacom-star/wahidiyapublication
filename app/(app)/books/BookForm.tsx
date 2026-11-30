@@ -26,9 +26,9 @@ export function BookForm({ book, categories, producers }: { book?: Book; categor
               <input className="input" id="subtitle" name="subtitle" defaultValue={v("subtitle")} />
             </Field>
             <Field label="উৎপাদক / মালিক প্রকাশক" name="producer_id" col="col-12"
-              hint="যে প্রতিষ্ঠান বইটি ছেপে আপনার গুদামে রেখেছে। এই উৎপাদক নিজে কপি নিলে চালানে দাম নিজে থেকে গুদামজাত মূল্যে বসবে।">
+              hint="নিজেদের প্রকাশিত বইয়ে খালি রাখুন। শুধু অন্য প্রকাশকের বই আপনার গুদামে কনসাইনমেন্টে থাকলে সেই প্রকাশককে বেছে নিন।">
               <select className="select" id="producer_id" name="producer_id" defaultValue={String(b.producer_id ?? "")}>
-                <option value="">— নিজস্ব প্রকাশনা / নির্ধারিত নয় —</option>
+                <option value="">— নিজস্ব প্রকাশনা —</option>
                 {producers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               {producers.length === 0 && <p className="hint">কোনো উৎপাদক নেই। <Link className="link" href="/parties/new">পার্টি যোগ করুন</Link>, ধরন: “উৎপাদক / মালিক প্রকাশক”।</p>}
@@ -66,7 +66,7 @@ export function BookForm({ book, categories, producers }: { book?: Book; categor
             <PriceFields mrp={String(v("mrp"))}
               retailDisc={String(b.sale_discount ?? "0")} retailRate={String(b.sale_rate ?? "")}
               wholesaleDisc={String(b.wholesale_discount ?? "0")} wholesaleRate={String(b.wholesale_rate ?? "")} />
-            <Field label="গুদামজাত মূল্য / উৎপাদন খরচ ৳" name="cost" col="col-6" hint="উৎপাদক যে দামে গুদামে রেখেছেন; উৎপাদক নিজে নিলে এই দাম">
+            <Field label="উৎপাদন খরচ (প্রতি কপি) ৳" name="cost" col="col-6" hint="কাগজ, ছাপা, বাঁধাই মিলিয়ে। মুদ্রণ গ্রহণের দর পরে এর জায়গা নেয়">
               <input className="input" id="cost" name="cost" type="number" min={0} step="0.01" defaultValue={v("cost")} />
             </Field>
             <Field label="রি-অর্ডার লেভেল (কপি)" name="reorder_level" col="col-6" hint="মোট স্টক এর নিচে নামলে সতর্কবার্তা">

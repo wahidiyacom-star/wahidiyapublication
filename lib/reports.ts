@@ -23,12 +23,13 @@ export async function stockReport(locationId: string, category: string, producer
 }
 
 export async function salesReport(from: string, to: string, producer = "") {
-  return query<{ id: number; title: string; author: string; isbn: string | null; sold: number; returned: number; value: number }>(
+  return query<{ id: number; title: string; author: string; isbn: string | null; sold: number; returned: number; value: number; cost: number }>(
     `select * from (
      select b.id, b.title, b.author, b.isbn,
             coalesce(sum(l.qty) filter (where d.type = 'dispatch'), 0)::int as sold,
             coalesce(sum(l.qty) filter (where d.type = 'return'), 0)::int as returned,
-            coalesce(sum((case when d.type = 'dispatch' then 1 else -1 end) * l.qty * l.sale_price), 0)::float8 as value
+            coalesce(sum((case when d.type = 'dispatch' then 1 else -1 end) * l.qty * l.sale_price), 0)::float8 as value,
+            coalesce(sum((case when d.type = 'dispatch' then 1 else -1 end) * l.qty * coalesce(l.unit_cost, b.cost)), 0)::float8 as cost
        from documents d join document_lines l on l.document_id = d.id join books b on b.id = l.book_id
       where d.status = 'posted' and d.type in ('dispatch','return') and d.doc_date between $1::date and $2::date
         and ($3 = '' or b.producer_id = nullif($3, '')::int)
@@ -73,16 +74,24 @@ export async function paymentsReport(from: string, to: string) {
       order by pm.pay_date, pm.id`, [from, to]);
 }
 
-/** উপহার / সৌজন্য কপি (সময়কালে) */
+/** উপহার / সৌজন্য কপি (সময়কালে): চালানভিত্তিক, বইভিত্তিক ও প্রাপকভিত্তিক — উৎপাদন খরচ ও মুদ্রিত মূল্যে */
 export async function giftsReport(from: string, to: string) {
-  return query<{ id: number; doc_no: string; doc_date: string; recipient: string | null; note: string | null; copies: number; mrp_value: number; cost_value: number }>(
-    `select d.id, d.doc_no, d.doc_date, p.name as recipient, d.note,
-            sum(l.qty)::int as copies, sum(l.qty * l.unit_price)::float8 as mrp_value,
-            sum(l.qty * coalesce(l.producer_rate, b.cost))::float8 as cost_value
-       from documents d join document_lines l on l.document_id = d.id join books b on b.id = l.book_id
+  const base = `from documents d join document_lines l on l.document_id = d.id join books b on b.id = l.book_id
        left join parties p on p.id = d.party_id
-      where d.type = 'gift' and d.status = 'posted' and d.doc_date between $1::date and $2::date
-      group by d.id, p.name order by d.doc_date, d.id`, [from, to]);
+      where d.type = 'gift' and d.status = 'posted' and d.doc_date between $1::date and $2::date`;
+  const sums = `sum(l.qty)::int as copies, sum(l.qty * l.unit_price)::float8 as mrp_value,
+            sum(l.qty * coalesce(l.unit_cost, b.cost))::float8 as cost_value`;
+  const [docs, byBook, byRecipient] = await Promise.all([
+    query<{ id: number; doc_no: string; doc_date: string; recipient: string | null; kind: string | null; note: string | null; copies: number; mrp_value: number; cost_value: number }>(
+      `select d.id, d.doc_no, d.doc_date, p.name as recipient, p.kind, d.note, ${sums} ${base}
+        group by d.id, p.name, p.kind order by d.doc_date, d.id`, [from, to]),
+    query<{ id: number; title: string; author: string; copies: number; mrp_value: number; cost_value: number }>(
+      `select b.id, b.title, b.author, ${sums} ${base} group by b.id order by cost_value desc`, [from, to]),
+    query<{ id: number | null; name: string | null; kind: string | null; copies: number; mrp_value: number; cost_value: number; gifts: number }>(
+      `select p.id, p.name, p.kind, ${sums}, count(distinct d.id)::int as gifts ${base}
+        group by p.id order by cost_value desc`, [from, to]),
+  ]);
+  return { docs, byBook, byRecipient };
 }
 
 /** মাসের শুরু থেকে আজ পর্যন্ত (ঢাকা সময়) */

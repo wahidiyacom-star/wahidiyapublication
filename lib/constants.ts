@@ -18,7 +18,8 @@ export const LOCATION_KINDS: Record<string, string> = {
   warehouse: "গুদাম", showroom: "বিক্রয়কেন্দ্র", fair: "বইমেলা স্টল", other: "অন্যান্য",
 };
 export const PARTY_KINDS: Record<string, string> = {
-  producer: "উৎপাদক / মালিক প্রকাশক", press: "প্রেস / বাইন্ডার", bookshop: "বইবিক্রেতা", distributor: "পরিবেশক", individual: "ব্যক্তি / পাঠক", other: "অন্যান্য",
+  producer: "উৎপাদক / মালিক প্রকাশক", press: "প্রেস / বাইন্ডার", bookshop: "বইবিক্রেতা", distributor: "পরিবেশক", individual: "ব্যক্তি / পাঠক",
+  author: "লেখক", wellwisher: "শুভাকাঙ্ক্ষী", other: "অন্যান্য",
 };
 export const BOOK_FORMATS = ["হার্ডকভার", "পেপারব্যাক", "বোর্ড বই", "অন্যান্য"];
 
