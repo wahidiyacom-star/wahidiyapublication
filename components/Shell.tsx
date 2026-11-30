@@ -1,0 +1,63 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { Icon } from "./Icon";
+import { logout } from "@/lib/actions/auth";
+import { initials } from "@/lib/format";
+
+const NAV = [
+  { href: "/", label: "ড্যাশবোর্ড", icon: "dashboard" },
+  { href: "/books", label: "বই ও স্টক", icon: "book" },
+  { href: "/documents", label: "চালান ও লেনদেন", icon: "file" },
+  { href: "/parties", label: "পার্টি", icon: "users" },
+  { href: "/locations", label: "লোকেশন", icon: "pin" },
+  { href: "/reports", label: "রিপোর্ট", icon: "chart" },
+];
+
+export function Shell({ user, publisher, children }: {
+  user: { name: string; role: string }; publisher: string; children: ReactNode;
+}) {
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [path]);
+  const active = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
+
+  return (
+    <div className="shell" data-open={open}>
+      <aside className="sidebar" aria-label="প্রধান মেনু">
+        <div className="brand">
+          <div className="brand-mark"><Icon name="book" size={19} /></div>
+          <div><b>বইঘর</b><span>{publisher}</span></div>
+        </div>
+        <nav className="nav">
+          {NAV.map((n) => (
+            <Link key={n.href} href={n.href} aria-current={active(n.href) ? "page" : undefined}>
+              <Icon name={n.icon} size={18} />{n.label}
+            </Link>
+          ))}
+          <div className="nav-label">অ্যাকাউন্ট</div>
+          <Link href="/settings" aria-current={active("/settings") ? "page" : undefined}>
+            <Icon name="settings" size={18} />সেটিংস ও ব্যবহারকারী
+          </Link>
+        </nav>
+        <div className="side-foot">
+          <div className="avatar" aria-hidden>{initials(user.name)}</div>
+          <div className="who"><b>{user.name}</b><span>{user.role === "admin" ? "অ্যাডমিন" : "স্টাফ"}</span></div>
+          <form action={logout}>
+            <button className="icon-btn" title="লগআউট" aria-label="লগআউট"><Icon name="logout" size={18} /></button>
+          </form>
+        </div>
+      </aside>
+      <div className="scrim" onClick={() => setOpen(false)} />
+      <div>
+        <header className="topbar">
+          <button className="icon-btn" aria-label="মেনু খুলুন" onClick={() => setOpen(true)}><Icon name="menu" size={20} /></button>
+          <b>বইঘর</b>
+        </header>
+        <main className="main">{children}</main>
+      </div>
+    </div>
+  );
+}

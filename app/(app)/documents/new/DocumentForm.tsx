@@ -1,0 +1,309 @@
+"use client";
+
+import Link from "next/link";
+import { startTransition, useActionState, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Icon } from "@/components/Icon";
+import { createDocument } from "@/lib/actions/documents";
+import { DOC_TYPES, type DocType } from "@/lib/constants";
+import { lineTotal, num, price, tk } from "@/lib/format";
+import type { BookOption } from "@/lib/queries";
+
+type Loc = { id: number; name: string };
+type Party = { id: number; name: string; kind: string; default_discount: number };
+type Line = { key: number; bookId: number; qty: string; price: string; disc: string };
+
+export function DocumentForm({ type, books, locations, parties, stock, initialBook, today }: {
+  type: DocType; books: BookOption[]; locations: Loc[]; parties: Party[];
+  stock: { b: number; l: number; q: number }[]; initialBook: number | null; today: string;
+}) {
+  const [state, run, pending] = useActionState(createDocument, {});
+  const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
+  const stockMap = useMemo(() => new Map(stock.map((s) => [`${s.b}:${s.l}`, s.q])), [stock]);
+  const priced = type === "receive" || type === "dispatch" || type === "return";
+  const needsFrom = type === "dispatch" || type === "transfer";
+  const needsTo = type !== "dispatch";
+  const needsParty = priced;
+
+  const first = locations[0]?.id ?? 0;
+  const [from, setFrom] = useState<number>(first);
+  const [to, setTo] = useState<number>(type === "transfer" ? (locations[1]?.id ?? 0) : first);
+  const [partyId, setPartyId] = useState<number>(0);
+  const [docDate, setDocDate] = useState(today);
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const keyRef = useRef(1);
+
+  const party = parties.find((p) => p.id === partyId);
+  const defaultDisc = type === "receive" ? 0 : party?.default_discount ?? 0;
+  const newLine = (bookId: number): Line => {
+    const b = bookById.get(bookId);
+    return {
+      key: keyRef.current++, bookId, qty: "",
+      price: String(type === "receive" ? b?.cost ?? 0 : b?.mrp ?? 0),
+      disc: String(defaultDisc),
+    };
+  };
+  const [lines, setLines] = useState<Line[]>(() => (initialBook && bookById.has(initialBook) ? [newLine(initialBook)] : []));
+
+  const outLoc = type === "adjust" ? to : from;
+  const checkOut = type === "dispatch" || type === "transfer" || type === "adjust";
+  const have = (bookId: number, loc: number) => stockMap.get(`${bookId}:${loc}`) ?? 0;
+  const needByBook = new Map<number, number>();
+  for (const l of lines) {
+    const q = Number(l.qty) || 0;
+    const out = type === "adjust" ? -q : q;
+    needByBook.set(l.bookId, (needByBook.get(l.bookId) ?? 0) + out);
+  }
+  const short = (bookId: number) => checkOut && (needByBook.get(bookId) ?? 0) > 0 && (needByBook.get(bookId) ?? 0) > have(bookId, outLoc);
+
+  const totals = lines.reduce(
+    (a, l) => {
+      const q = Math.abs(Number(l.qty) || 0);
+      a.copies += q;
+      a.gross += q * (Number(l.price) || 0);
+      a.net += lineTotal(q, l.price, l.disc);
+      return a;
+    },
+    { copies: 0, gross: 0, net: 0 },
+  );
+
+  const update = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  function addBook(id: number) {
+    const existing = lines.find((l) => l.bookId === id);
+    if (existing) {
+      document.getElementById(`qty-${existing.key}`)?.focus();
+      return;
+    }
+    const line = newLine(id);
+    setLines((ls) => [...ls, line]);
+    setTimeout(() => document.getElementById(`qty-${line.key}`)?.focus(), 0);
+  }
+  function choosePartyId(id: number) {
+    setPartyId(id);
+    const d = parties.find((p) => p.id === id)?.default_discount ?? 0;
+    if (type !== "receive") setLines((ls) => ls.map((l) => ({ ...l, disc: String(d) })));
+  }
+
+  const invalidLine = lines.some((l) => !(Number(l.qty) > 0 || (type === "adjust" && Number(l.qty) < 0)));
+  const anyShort = lines.some((l) => short(l.bookId));
+  const sameLoc = type === "transfer" && from === to;
+  const missing = lines.length === 0 || invalidLine || anyShort || sameLoc || (needsParty && !partyId) ||
+    (needsFrom && !from) || (needsTo && !to);
+
+  function submit() {
+    const payload = {
+      type, doc_date: docDate, reference, note,
+      from_location_id: needsFrom ? from : null,
+      to_location_id: needsTo ? to : null,
+      party_id: needsParty ? partyId : null,
+      lines: lines.map((l) => ({
+        book_id: l.bookId, qty: Math.trunc(Number(l.qty)),
+        unit_price: priced ? Number(l.price) || 0 : 0,
+        discount_pct: priced ? Number(l.disc) || 0 : 0,
+      })),
+    };
+    const fd = new FormData();
+    fd.set("payload", JSON.stringify(payload));
+    startTransition(() => run(fd));
+  }
+
+  const partyLabel = type === "receive" ? "প্রেস / বাইন্ডার" : type === "return" ? "যার কাছ থেকে ফেরত" : "ক্রেতা / বইবিক্রেতা";
+  const partyChoices = type === "receive"
+    ? [...parties.filter((p) => p.kind === "press"), ...parties.filter((p) => p.kind !== "press")]
+    : [...parties.filter((p) => p.kind !== "press"), ...parties.filter((p) => p.kind === "press")];
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (!missing) submit(); }}>
+      {state.error && <div className="alert alert-error" role="alert"><Icon name="alert" size={17} /><span>{state.error}</span></div>}
+      <div className="grid-main">
+        <div className="stack">
+          <section className="card">
+            <div className="card-head"><div><h2>চালানের তথ্য</h2><p>{DOC_TYPES[type].help}</p></div></div>
+            <div className="card-body form-grid">
+              {needsParty && (
+                <div className="field col-6">
+                  <label htmlFor="party">{partyLabel}<span className="req">*</span></label>
+                  <select className="select" id="party" value={partyId} onChange={(e) => choosePartyId(Number(e.target.value))} required>
+                    <option value={0}>বেছে নিন…</option>
+                    {partyChoices.map((p) => <option key={p.id} value={p.id}>{p.name}{p.default_discount ? ` (${p.default_discount}% ছাড়)` : ""}</option>)}
+                  </select>
+                  {parties.length === 0 && <p className="hint">কোনো পার্টি নেই — <Link className="link" href="/parties/new">যোগ করুন</Link></p>}
+                </div>
+              )}
+              {needsFrom && (
+                <div className="field col-6">
+                  <label htmlFor="from">যে লোকেশন থেকে<span className="req">*</span></label>
+                  <select className="select" id="from" value={from} onChange={(e) => setFrom(Number(e.target.value))}>
+                    {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  </select>
+                </div>
+              )}
+              {needsTo && (
+                <div className="field col-6">
+                  <label htmlFor="to">{type === "transfer" ? "যে লোকেশনে যাবে" : type === "adjust" ? "লোকেশন" : "যে লোকেশনে উঠবে"}<span className="req">*</span></label>
+                  <select className="select" id="to" value={to} onChange={(e) => setTo(Number(e.target.value))}>
+                    {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  </select>
+                  {sameLoc && <p className="hint" style={{ color: "var(--danger)" }}>দুটি আলাদা লোকেশন বেছে নিন</p>}
+                </div>
+              )}
+              <div className="field col-3">
+                <label htmlFor="date">তারিখ<span className="req">*</span></label>
+                <input className="input" id="date" type="date" value={docDate} onChange={(e) => setDocDate(e.target.value)} required />
+              </div>
+              <div className="field col-3">
+                <label htmlFor="ref">{type === "receive" ? "প্রেসের বিল নং" : "রেফারেন্স / অর্ডার নং"}</label>
+                <input className="input" id="ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} />
+              </div>
+              <div className="field col-12">
+                <label htmlFor="note">{type === "adjust" ? "সমন্বয়ের কারণ" : "নোট"}</label>
+                <input className="input" id="note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300}
+                  placeholder={type === "adjust" ? "যেমন: বার্ষিক গণনা, পানিতে নষ্ট ২ কপি" : type === "dispatch" ? "যেমন: কুরিয়ারে পাঠানো, পরিবহন খরচ ক্রেতার" : ""} />
+              </div>
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="card-head">
+              <div><h2>বই</h2><p>নাম, লেখক বা ISBN লিখে খুঁজুন — বারকোড স্ক্যানারও চলবে</p></div>
+            </div>
+            <div className="card-body" style={{ paddingBottom: 8 }}>
+              <BookPicker books={books} onPick={addBook} />
+            </div>
+            {lines.length === 0 ? (
+              <div className="empty" style={{ paddingTop: 20 }}><b>এখনো কোনো বই যোগ হয়নি</b>উপরের ঘরে বই খুঁজে যোগ করুন।</div>
+            ) : (
+              <div className="table-wrap">
+                <table className="lines">
+                  <thead>
+                    <tr>
+                      <th>বই</th>
+                      <th className="num">{type === "adjust" ? "পরিমাণ (+/−)" : "কপি"}</th>
+                      {priced && <><th className="num">{type === "receive" ? "প্রতি কপি খরচ" : "মূল্য"}</th><th className="num">ছাড় %</th><th className="num">মোট</th></>}
+                      <th aria-label="সরান" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l) => {
+                      const b = bookById.get(l.bookId);
+                      const avail = have(l.bookId, checkOut ? outLoc : to);
+                      const bad = short(l.bookId);
+                      return (
+                        <tr key={l.key}>
+                          <td>
+                            <div className="title">{b?.title}</div>
+                            <div className={`avail ${bad ? "bad" : ""}`}>
+                              {b?.author} · {checkOut ? "মজুদ" : "এখন আছে"} {num(avail)}{bad ? " — যথেষ্ট নেই" : ""}
+                            </div>
+                          </td>
+                          <td className="num">
+                            <input id={`qty-${l.key}`} className="input input-sm w-qty num" type="number" step={1}
+                              min={type === "adjust" ? undefined : 1} value={l.qty} aria-label="কপি"
+                              onChange={(e) => update(l.key, { qty: e.target.value })} />
+                          </td>
+                          {priced && (
+                            <>
+                              <td className="num"><input className="input input-sm w-price num" type="number" min={0} step="0.01" value={l.price} aria-label="মূল্য" onChange={(e) => update(l.key, { price: e.target.value })} /></td>
+                              <td className="num"><input className="input input-sm w-disc num" type="number" min={0} max={100} step="0.5" value={l.disc} aria-label="ছাড়" onChange={(e) => update(l.key, { disc: e.target.value })} /></td>
+                              <td className="num"><b>{tk(lineTotal(l.qty, l.price, l.disc))}</b></td>
+                            </>
+                          )}
+                          <td className="num">
+                            <button type="button" className="btn btn-ghost btn-sm" aria-label="লাইন সরান" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                              <Icon name="x" size={16} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside className="sticky-side">
+          <section className="card">
+            <div className="card-head"><h2>সারাংশ</h2></div>
+            <div className="card-body">
+              <div className="totals">
+                <div><span className="muted">টাইটেল</span><span>{num(lines.length)}</span></div>
+                <div><span className="muted">মোট কপি</span><span>{num(totals.copies)}</span></div>
+                {priced && (
+                  <>
+                    <div><span className="muted">মোট মূল্য</span><span>{price(totals.gross)}</span></div>
+                    <div><span className="muted">ছাড়</span><span>− {price(totals.gross - totals.net)}</span></div>
+                    <div className="grand"><span>{type === "receive" ? "মোট খরচ" : "প্রদেয়"}</span><span>{tk(totals.net)}</span></div>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="card-foot stack" style={{ gap: 8 }}>
+              {anyShort && <p className="small" style={{ color: "var(--danger)" }}>কিছু বইয়ের মজুদ যথেষ্ট নেই।</p>}
+              {needsParty && !partyId && lines.length > 0 && <p className="small muted">পার্টি বেছে নিন।</p>}
+              <button className="btn btn-primary btn-block" type="submit" disabled={missing || pending}>
+                {pending ? "সেভ হচ্ছে…" : `${DOC_TYPES[type].label} সেভ করুন`}
+              </button>
+              <Link className="btn btn-ghost btn-block" href="/documents">বাতিল</Link>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </form>
+  );
+}
+
+function BookPicker({ books, onPick }: { books: BookOption[]; onPick: (id: number) => void }) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const results = useMemo(() => {
+    const s = q.trim().toLowerCase().replace(/-/g, "");
+    if (!s) return books.slice(0, 12);
+    return books.filter((b) =>
+      b.title.toLowerCase().includes(s) || b.author.toLowerCase().includes(s) || (b.isbn ?? "").toLowerCase().includes(s),
+    ).slice(0, 30);
+  }, [q, books]);
+
+  function pick(id: number) {
+    onPick(id);
+    setQ("");
+    setOpen(false);
+    setActive(0);
+  }
+  function onKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, results.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      const exact = books.find((b) => b.isbn && b.isbn === q.trim().replace(/-/g, ""));
+      const chosen = exact ?? results[active];
+      if (chosen) pick(chosen.id);
+    } else if (e.key === "Escape") setOpen(false);
+  }
+
+  return (
+    <div className="combo">
+      <div className="input-icon">
+        <Icon name="search" size={16} />
+        <input
+          className="input" value={q} placeholder="বই খুঁজে যোগ করুন…" role="combobox"
+          aria-expanded={open} aria-controls="book-list" aria-autocomplete="list" autoComplete="off"
+          onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }}
+          onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onKeyDown={onKey}
+        />
+      </div>
+      {open && (
+        <ul className="combo-list" id="book-list" role="listbox">
+          {results.length === 0 ? <li aria-disabled>কোনো বই মেলেনি</li> : results.map((b, i) => (
+            <li key={b.id} role="option" aria-selected={i === active} onMouseDown={(e) => { e.preventDefault(); pick(b.id); }} onMouseEnter={() => setActive(i)}>
+              <span><span className="t">{b.title}</span><br /><span className="m">{b.author}{b.isbn ? ` · ${b.isbn}` : ""}</span></span>
+              <span className="m">{price(b.mrp)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
