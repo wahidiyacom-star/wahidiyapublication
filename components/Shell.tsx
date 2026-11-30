@@ -16,8 +16,8 @@ const NAV = [
   { href: "/reports", label: "রিপোর্ট", icon: "chart" },
 ];
 
-export function Shell({ user, publisher, logo, children }: {
-  user: { name: string; role: string }; publisher: string; logo?: string | null; children: ReactNode;
+export function Shell({ user, publisher, tagline, logo, children }: {
+  user: { name: string; role: string }; publisher: string; tagline?: string | null; logo?: string | null; children: ReactNode;
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -33,7 +33,7 @@ export function Shell({ user, publisher, logo, children }: {
           ) : (
             <div className="brand-mark"><Icon name="book" size={19} /></div>
           )}
-          <div><b>বইঘর</b><span>{publisher}</span></div>
+          <div><b>{publisher}</b><span>{tagline || "স্টক ম্যানেজমেন্ট"}</span></div>
         </div>
         <nav className="nav">
           {NAV.map((n) => (

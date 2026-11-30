@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
   const org = await getOrg();
   return (
-    <Shell user={{ name: user.name, role: user.role }} publisher={org.displayName} logo={org.logo}>
+    <Shell user={{ name: user.name, role: user.role }} publisher={org.displayName} tagline={org.tagline} logo={org.logo}>
       {children}
     </Shell>
   );
