@@ -256,7 +256,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 @media (min-width: 721px) and (max-width: 1000px) { .col-3 { grid-column: span 6; } .col-4 { grid-column: span 6; } }
 .field label, .label { display: block; font-size: 13.5px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
 .field .req { color: var(--danger); margin-left: 2px; }
-.field .hint { font-size: 12.5px; color: var(--text-3); margin-top: 5px; }
+.hint, .field .hint { font-size: 12.5px; color: var(--text-3); margin-top: 5px; }
 .input, .select, .textarea {
   width: 100%; min-height: 40px; padding: 8px 12px;
   font: 400 15px/1.4 var(--font); color: var(--text);
@@ -334,7 +334,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .lines td { padding: 8px 10px; }
 .lines .input { box-shadow: none; }
 .lines .w-qty { width: 96px; }
-.lines .w-price { width: 116px; }
+.lines .w-price { width: 108px; }
 .lines .w-disc { width: 84px; }
 .avail { font-size: 12.5px; color: var(--text-3); }
 .avail.bad { color: var(--danger); font-weight: 600; }
@@ -373,7 +373,8 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .invoice { padding: 32px; }
 .invoice-head { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-bottom: 20px; border-bottom: 2px solid var(--text); margin-bottom: 20px; }
 .invoice-head .pub { font-size: 22px; font-weight: 700; }
-.invoice-head .doc-title { text-align: right; }
+.invoice-head > div:first-child { flex: 1 1 320px; }
+.invoice-head .doc-title { text-align: right; flex: 0 0 auto; margin-left: auto; }
 .invoice-head .doc-title b { font-size: 20px; display: block; }
 .invoice-parties { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; margin-bottom: 20px; font-size: 14px; }
 .invoice-parties .label { margin-bottom: 2px; }
@@ -395,3 +396,21 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   tbody tr:hover td { background: none; }
   @page { size: A4; margin: 14mm; }
 }
+
+/* ---------- প্রতিষ্ঠানের প্রোফাইল ---------- */
+.org-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: start; }
+.org-logo { display: flex; flex-direction: column; align-items: center; }
+.logo-box {
+  width: 150px; height: 150px; border-radius: 14px; border: 1px dashed var(--border-strong);
+  background: var(--surface-2); display: grid; place-items: center; overflow: hidden;
+}
+.logo-box img { width: 100%; height: 100%; object-fit: contain; padding: 10px; }
+.brand-mark.has-logo { background: #fff; padding: 3px; }
+.brand-mark.has-logo img { width: 100%; height: 100%; object-fit: contain; border-radius: 6px; }
+.invoice-logo { width: 64px; height: 64px; object-fit: contain; flex: none; }
+.invoice-foot { margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--border-strong); font-size: 12.5px; color: var(--text-2); white-space: pre-line; }
+@media (max-width: 720px) { .org-grid { grid-template-columns: minmax(0, 1fr); } }
+.invoice-sum { margin: 14px 0 0 auto; width: min(320px, 100%); display: grid; gap: 6px; font-size: 14px; }
+.invoice-sum div { display: flex; justify-content: space-between; gap: 12px; }
+.invoice-sum span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.invoice-sum .grand { font-weight: 700; font-size: 16px; border-top: 1px solid var(--text); padding-top: 8px; margin-top: 2px; }

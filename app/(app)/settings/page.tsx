@@ -4,11 +4,14 @@ import { addUser, changePassword, setUserActive } from "@/lib/actions/users";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { date } from "@/lib/format";
+import { getOrg } from "@/lib/org";
+import { OrgForm } from "./OrgForm";
 
 export const metadata = { title: "সেটিংস" };
 
 export default async function Settings() {
   const me = await requireUser();
+  const org = await getOrg();
   const users = me.role === "admin"
     ? await query<{ id: number; name: string; email: string; role: string; active: boolean; created_at: string }>(
         `select id, name, email, role, active, created_at from users order by active desc, name`)
@@ -17,6 +20,17 @@ export default async function Settings() {
   return (
     <>
       <PageHeader title="সেটিংস ও ব্যবহারকারী" sub={`${me.name} · ${me.email}`} />
+      <section className="card" style={{ marginBottom: 18 }} id="organization">
+        <div className="card-head">
+          <div>
+            <h2>প্রতিষ্ঠানের প্রোফাইল</h2>
+            <p>{me.role === "admin" ? "সাইডবার, লগইন পাতা ও প্রিন্ট করা চালানের মাথায় এই তথ্য দেখাবে" : "শুধু অ্যাডমিন এই তথ্য বদলাতে পারেন"}</p>
+          </div>
+        </div>
+        <div className="card-body">
+          <OrgForm org={org} readOnly={me.role !== "admin"} />
+        </div>
+      </section>
       <div className="grid-main">
         <div className="stack">
           {me.role === "admin" && (

@@ -3,6 +3,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { getUser } from "@/lib/auth";
 import { diagnoseDbError, one } from "@/lib/db";
 import { login, setupAdmin } from "@/lib/actions/auth";
+import { getOrg } from "@/lib/org";
 
 export const metadata = { title: "লগইন" };
 
@@ -22,16 +23,17 @@ export default async function LoginPage() {
     dbError = diagnoseDbError(e);
     console.error("[boighor] database check failed:", e);
   }
-  const publisher = process.env.PUBLISHER_NAME || "প্রকাশনী";
+  const org = dbError ? null : await getOrg();
+  const publisher = org?.displayName || process.env.PUBLISHER_NAME || "প্রকাশনী";
 
   return (
     <main className="auth">
       <section className="auth-art" aria-hidden="true">
         <div className="brand" style={{ padding: 0 }}>
-          <div className="brand-mark">
+          {org?.logo ? <div className="brand-mark has-logo"><img src={org.logo} alt="" /></div> : <div className="brand-mark">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" /></svg>
-          </div>
-          <div><b>বইঘর</b><span>{publisher}</span></div>
+          </div>}
+          <div><b>{publisher}</b><span>{org?.tagline || "স্টক ম্যানেজমেন্ট"}</span></div>
         </div>
         <div>
           <div className="shelf">

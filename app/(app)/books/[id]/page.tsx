@@ -17,7 +17,8 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   const err = sp((await searchParams).err);
   if (!Number.isInteger(id)) notFound();
   const [b, stock, totals, moves] = await Promise.all([
-    one(`select b.*, b.mrp::float8 as mrp, b.cost::float8 as cost, p.name as producer_name
+    one(`select b.*, b.mrp::float8 as mrp, b.cost::float8 as cost, b.sale_rate::float8 as sale_rate,
+                b.sale_discount::float8 as sale_discount, p.name as producer_name
            from books b left join parties p on p.id = b.producer_id where b.id = $1`, [id]),
     query<{ id: number; name: string; kind: string; qty: number }>(
       `select lo.id, lo.name, lo.kind, coalesce(s.qty, 0)::int as qty
@@ -28,7 +29,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
               coalesce(sum(l.qty) filter (where d.type = 'dispatch'), 0)::int as sold,
               coalesce(sum(l.qty) filter (where d.type = 'return'), 0)::int as returned,
               coalesce(sum(l.qty) filter (where d.type = 'adjust'), 0)::int as adjusted,
-              coalesce(sum((case when d.type = 'dispatch' then 1 else -1 end) * l.qty * l.unit_price * (1 - l.discount_pct / 100))
+              coalesce(sum((case when d.type = 'dispatch' then 1 else -1 end) * l.qty * l.sale_price)
                        filter (where d.type in ('dispatch','return')), 0)::float8 as revenue
          from document_lines l join documents d on d.id = l.document_id
         where l.book_id = $1 and d.status = 'posted'`, [id]),
@@ -115,6 +116,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
                 <dt>পৃষ্ঠা</dt><dd>{b.pages ? num(b.pages) : "—"}</dd>
                 <dt>প্রকাশ</dt><dd>{b.pub_year ?? "—"}</dd>
                 <dt>মুদ্রিত মূল্য</dt><dd>{price(b.mrp)}</dd>
+                <dt>বিক্রয় রেট</dt><dd>{price(b.sale_rate)}{b.sale_discount ? <span className="muted"> ({b.sale_discount}% ছাড়)</span> : null}</dd>
                 <dt>গুদামজাত মূল্য</dt><dd>{price(b.cost)}</dd>
                 <dt>মজুদের মূল্য</dt><dd>{tk(Math.max(0, total) * b.cost)}</dd>
               </dl>

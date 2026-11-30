@@ -96,7 +96,8 @@ create table if not exists document_lines (
   book_id      int not null references books(id),
   qty          int not null check (qty <> 0),
   unit_price   numeric(12,2) not null default 0 check (unit_price >= 0),
-  discount_pct numeric(5,2) not null default 0 check (discount_pct between 0 and 100)
+  discount_pct numeric(5,2) not null default 0 check (discount_pct between 0 and 100),
+  sale_price   numeric(12,2) not null default 0 check (sale_price >= 0)   -- প্রতি কপি বিক্রয় মূল্য (ছাড়ের পর)
 );
 create index if not exists lines_doc_idx on document_lines (document_id);
 create index if not exists lines_book_idx on document_lines (book_id);
@@ -130,7 +131,7 @@ create or replace view stock_balance as
 -- ---------------------------------------------------------------------
 -- ডকুমেন্ট পোস্ট করা: যাচাই + স্টক চেক + নম্বর তৈরি, সব এক ট্রানজ্যাকশনে।
 -- p = {"type","doc_date","from_location_id","to_location_id","party_id",
---      "reference","note","lines":[{"book_id","qty","unit_price","discount_pct"}]}
+--      "reference","note","lines":[{"book_id","qty","unit_price","discount_pct","sale_price"}]}
 -- ত্রুটির বার্তা 'USER:' দিয়ে শুরু হয় — অ্যাপ সেটি সরাসরি দেখায়।
 -- ---------------------------------------------------------------------
 create or replace function post_document(p jsonb, p_user int) returns int
@@ -210,11 +211,16 @@ begin
           nullif(trim(p->>'reference'),''), nullif(trim(p->>'note'),''), p_user)
   returning id into v_id;
 
-  insert into document_lines (document_id, book_id, qty, unit_price, discount_pct)
-  select v_id, (e->>'book_id')::int, (e->>'qty')::int,
-         greatest(coalesce(nullif(e->>'unit_price','')::numeric, 0), 0),
-         least(greatest(coalesce(nullif(e->>'discount_pct','')::numeric, 0), 0), 100)
-    from jsonb_array_elements(p->'lines') e;
+  -- unit_price = মুদ্রিত মূল্য, discount_pct = ছাড় %, sale_price = বিক্রয় মূল্য (প্রতি কপি)।
+  -- sale_price দেওয়া থাকলে সেটাই চূড়ান্ত; না থাকলে মুদ্রিত মূল্য থেকে ছাড় বাদে হিসাব।
+  insert into document_lines (document_id, book_id, qty, unit_price, discount_pct, sale_price)
+  select v_id, x.book_id, x.qty, x.mrp, round(x.disc, 2),
+         round(greatest(coalesce(x.sale_in, x.mrp * (1 - x.disc / 100)), 0), 2)
+    from (select (e->>'book_id')::int as book_id, (e->>'qty')::int as qty,
+                 greatest(coalesce(nullif(e->>'unit_price','')::numeric, 0), 0) as mrp,
+                 least(greatest(coalesce(nullif(e->>'discount_pct','')::numeric, 0), 0), 100) as disc,
+                 nullif(e->>'sale_price','')::numeric as sale_in
+            from jsonb_array_elements(p->'lines') e) x;
 
   return v_id;
 end $$;
@@ -260,3 +266,43 @@ alter table parties add constraint parties_kind_check
 -- প্রতিটি বইয়ের মালিক উৎপাদক
 alter table books add column if not exists producer_id int references parties(id);
 create index if not exists books_producer_idx on books (producer_id);
+
+-- ---------------------------------------------------------------------
+-- মাইগ্রেশন ০০৩: প্রতিষ্ঠানের প্রোফাইল
+-- ---------------------------------------------------------------------
+create table if not exists org_profile (
+  id            int primary key default 1 check (id = 1),
+  name          text not null default '',
+  name_en       text,
+  tagline       text,
+  address       text,
+  phone         text,
+  email         text,
+  website       text,
+  trade_license text,
+  bin           text,
+  logo          text,          -- data:image/...;base64 (সর্বোচ্চ ~৩০০KB)
+  invoice_note  text,          -- চালানের নিচে ছাপা হবে
+  updated_at    timestamptz not null default now(),
+  updated_by    int references users(id)
+);
+insert into org_profile (id) values (1) on conflict (id) do nothing;
+
+-- ---------------------------------------------------------------------
+-- মাইগ্রেশন ০০৪: লাইনে আলাদা বিক্রয় মূল্য (sale_price)
+-- ---------------------------------------------------------------------
+alter table document_lines add column if not exists sale_price numeric(12,2);
+update document_lines set sale_price = round(unit_price * (1 - discount_pct / 100), 2) where sale_price is null;
+alter table document_lines alter column sale_price set default 0;
+alter table document_lines alter column sale_price set not null;
+
+-- ---------------------------------------------------------------------
+-- মাইগ্রেশন ০০৫: বইয়ের নির্ধারিত বিক্রয় রেট ও ছাড় %
+-- ---------------------------------------------------------------------
+alter table books add column if not exists sale_discount numeric(5,2) not null default 0;
+alter table books add column if not exists sale_rate numeric(12,2);
+update books set sale_rate = round(mrp * (1 - sale_discount / 100), 2) where sale_rate is null;
+alter table books alter column sale_rate set default 0;
+alter table books alter column sale_rate set not null;
+alter table books drop constraint if exists books_sale_discount_check;
+alter table books add constraint books_sale_discount_check check (sale_discount between 0 and 100);

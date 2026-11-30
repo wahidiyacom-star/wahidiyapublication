@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { Field } from "@/components/ui";
 import { saveBook } from "@/lib/actions/books";
+import { PriceFields } from "./PriceFields";
 import { BOOK_FORMATS } from "@/lib/constants";
 
 type Book = Record<string, any>;
@@ -60,15 +61,13 @@ export function BookForm({ book, categories, producers }: { book?: Book; categor
         </section>
 
         <section className="card">
-          <div className="card-head"><div><h2>দাম ও স্টক নিয়ম</h2><p>চালানে স্বয়ংক্রিয়ভাবে বসবে, প্রতিটি চালানে বদলানো যায়</p></div></div>
+          <div className="card-head"><div><h2>দাম ও স্টক নিয়ম</h2><p>বিক্রয় চালানে এই রেট নিজে থেকে বসবে; প্রতিটি চালানে বদলানো যায়</p></div></div>
           <div className="card-body form-grid">
-            <Field label="মুদ্রিত মূল্য (MRP) ৳" name="mrp" required col="col-4">
-              <input className="input" id="mrp" name="mrp" type="number" min={0} step="0.01" defaultValue={v("mrp")} required />
-            </Field>
-            <Field label="গুদামজাত মূল্য / উৎপাদন খরচ ৳" name="cost" col="col-4" hint="উৎপাদক যে দামে গুদামে রেখেছেন; উৎপাদক নিজে নিলে এই দাম">
+            <PriceFields mrp={String(v("mrp"))} disc={String(b.sale_discount ?? "0")} rate={String(b.sale_rate ?? "")} />
+            <Field label="গুদামজাত মূল্য / উৎপাদন খরচ ৳" name="cost" col="col-6" hint="উৎপাদক যে দামে গুদামে রেখেছেন; উৎপাদক নিজে নিলে এই দাম">
               <input className="input" id="cost" name="cost" type="number" min={0} step="0.01" defaultValue={v("cost")} />
             </Field>
-            <Field label="রি-অর্ডার লেভেল (কপি)" name="reorder_level" col="col-4" hint="মোট স্টক এর নিচে নামলে সতর্কবার্তা">
+            <Field label="রি-অর্ডার লেভেল (কপি)" name="reorder_level" col="col-6" hint="মোট স্টক এর নিচে নামলে সতর্কবার্তা">
               <input className="input" id="reorder_level" name="reorder_level" type="number" min={0} step={1} defaultValue={v("reorder_level") || 0} />
             </Field>
           </div>

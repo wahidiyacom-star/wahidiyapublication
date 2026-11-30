@@ -20,7 +20,7 @@ export default async function Parties({ searchParams }: { searchParams: SearchPa
   const rows = await query<{ id: number; name: string; kind: string; phone: string | null; default_discount: number; active: boolean; sales: number; copies: number; last_date: string | null }>(
     `select p.id, p.name, p.kind, p.phone, p.default_discount::float8 as default_discount, p.active,
             coalesce(sum((case when d.type = 'dispatch' then 1 when d.type = 'return' then -1 else 0 end)
-                         * l.qty * l.unit_price * (1 - l.discount_pct / 100)), 0)::float8 as sales,
+                         * l.qty * l.sale_price), 0)::float8 as sales,
             coalesce(sum(case when d.type = 'dispatch' then l.qty when d.type = 'return' then -l.qty else 0 end), 0)::int as copies,
             max(d.doc_date) as last_date
        from parties p

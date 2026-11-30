@@ -5,12 +5,23 @@ import { startTransition, useActionState, useMemo, useRef, useState, type Keyboa
 import { Icon } from "@/components/Icon";
 import { createDocument } from "@/lib/actions/documents";
 import { DOC_TYPES, type DocType } from "@/lib/constants";
-import { lineTotal, num, price, tk } from "@/lib/format";
+import { num, price, tk } from "@/lib/format";
 import type { BookOption } from "@/lib/queries";
 
 type Loc = { id: number; name: string };
 type Party = { id: number; name: string; kind: string; default_discount: number };
-type Line = { key: number; bookId: number; qty: string; price: string; disc: string; producerRate: boolean };
+/** price = মুদ্রিত মূল্য, disc = ছাড় %, sale = বিক্রয় মূল্য (প্রতি কপি)। disc ও sale একে অপরের সাথে মিলে থাকে। */
+type Line = { key: number; bookId: number; qty: string; price: string; disc: string; sale: string; producerRate: boolean };
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const fmt = (n: number) => (Number.isFinite(n) ? String(r2(n)) : "0");
+/** ছাড় % থেকে বিক্রয় মূল্য */
+const saleFrom = (mrp: string, disc: string) => fmt((Number(mrp) || 0) * (1 - (Number(disc) || 0) / 100));
+/** বিক্রয় মূল্য থেকে ছাড় % (মুদ্রিত মূল্যের চেয়ে বেশি হলে ০) */
+const discFrom = (mrp: string, sale: string) => {
+  const m = Number(mrp) || 0, sv = Number(sale) || 0;
+  return m > 0 ? fmt(Math.min(100, Math.max(0, (1 - sv / m) * 100))) : "0";
+};
 
 export function DocumentForm({ type, books, locations, parties, stock, initialBook, initialParty = 0, today }: {
   type: DocType; books: BookOption[]; locations: Loc[]; parties: Party[];
@@ -41,11 +52,24 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
    */
   const pricing = (bookId: number, pid: number) => {
     const b = bookById.get(bookId);
-    if (!b) return { price: "0", disc: "0", producerRate: false };
-    if (type === "receive") return { price: String(b.stock_price || b.cost), disc: "0", producerRate: false };
-    if (b.producer_id && b.producer_id === pid) return { price: String(b.stock_price), disc: "0", producerRate: true };
-    const d = parties.find((p) => p.id === pid)?.default_discount ?? 0;
-    return { price: String(b.mrp), disc: String(d), producerRate: false };
+    if (!b) return { price: "0", disc: "0", sale: "0", producerRate: false };
+    if (type === "receive") {
+      const rate = String(b.stock_price || b.cost);
+      return { price: rate, disc: "0", sale: rate, producerRate: false };
+    }
+    if (b.producer_id && b.producer_id === pid) {
+      // উৎপাদক নিজে: বিক্রয় মূল্য = গুদামজাত মূল্য, ছাড় % নিজে থেকে হিসাব
+      const sale = String(b.stock_price);
+      return { price: String(b.mrp), disc: discFrom(String(b.mrp), sale), sale, producerRate: true };
+    }
+    // পার্টির নিজস্ব ছাড় থাকলে সেটা; না থাকলে বই পাতার নির্ধারিত বিক্রয় রেট
+    const pd = parties.find((p) => p.id === pid)?.default_discount ?? 0;
+    if (pd > 0) {
+      const d = String(pd);
+      return { price: String(b.mrp), disc: d, sale: saleFrom(String(b.mrp), d), producerRate: false };
+    }
+    const sale = String(b.sale_rate > 0 ? b.sale_rate : b.mrp);
+    return { price: String(b.mrp), disc: discFrom(String(b.mrp), sale), sale, producerRate: false };
   };
   const newLine = (bookId: number): Line => ({ key: keyRef.current++, bookId, qty: "", ...pricing(bookId, partyId) });
   const [lines, setLines] = useState<Line[]>(() => (initialBook && bookById.has(initialBook) ? [newLine(initialBook)] : []));
@@ -66,7 +90,7 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
       const q = Math.abs(Number(l.qty) || 0);
       a.copies += q;
       a.gross += q * (Number(l.price) || 0);
-      a.net += lineTotal(q, l.price, l.disc);
+      a.net += q * (Number(l.sale) || 0);
       return a;
     },
     { copies: 0, gross: 0, net: 0 },
@@ -104,6 +128,7 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
         book_id: l.bookId, qty: Math.trunc(Number(l.qty)),
         unit_price: priced ? Number(l.price) || 0 : 0,
         discount_pct: priced ? Number(l.disc) || 0 : 0,
+        sale_price: priced ? Number(l.sale) || 0 : 0,
       })),
     };
     const fd = new FormData();
@@ -190,8 +215,9 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                   <thead>
                     <tr>
                       <th>বই</th>
-                      <th className="num">{type === "adjust" ? "পরিমাণ (+/−)" : "কপি"}</th>
-                      {priced && <><th className="num">{type === "receive" ? "প্রতি কপি খরচ" : "মূল্য"}</th><th className="num">ছাড় %</th><th className="num">মোট</th></>}
+                      <th className="num">{type === "adjust" ? "পরিমাণ (+/−)" : "সংখ্যা"}</th>
+                      {type === "receive" && <><th className="num">প্রতি কপি দর</th><th className="num">মোট মূল্য</th></>}
+                      {priced && type !== "receive" && <><th className="num">মুদ্রিত মূল্য</th><th className="num">ছাড় %</th><th className="num">বিক্রয় মূল্য</th><th className="num">মোট মূল্য</th></>}
                       <th aria-label="সরান" />
                     </tr>
                   </thead>
@@ -213,14 +239,25 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                           </td>
                           <td className="num">
                             <input id={`qty-${l.key}`} className="input input-sm w-qty num" type="number" step={1}
-                              min={type === "adjust" ? undefined : 1} value={l.qty} aria-label="কপি"
+                              min={type === "adjust" ? undefined : 1} value={l.qty} aria-label="সংখ্যা"
                               onChange={(e) => update(l.key, { qty: e.target.value })} />
                           </td>
                           {priced && (
                             <>
-                              <td className="num"><input className="input input-sm w-price num" type="number" min={0} step="0.01" value={l.price} aria-label="মূল্য" onChange={(e) => update(l.key, { price: e.target.value })} /></td>
-                              <td className="num"><input className="input input-sm w-disc num" type="number" min={0} max={100} step="0.5" value={l.disc} aria-label="ছাড়" onChange={(e) => update(l.key, { disc: e.target.value })} /></td>
-                              <td className="num"><b>{tk(lineTotal(l.qty, l.price, l.disc))}</b></td>
+                              {type === "receive" ? (
+                                <td className="num"><input className="input input-sm w-price num" type="number" min={0} step="0.01" value={l.price} aria-label="প্রতি কপি দর"
+                                  onChange={(e) => update(l.key, { price: e.target.value, sale: e.target.value })} /></td>
+                              ) : (
+                                <>
+                                  <td className="num"><input className="input input-sm w-price num" type="number" min={0} step="0.01" value={l.price} aria-label="মুদ্রিত মূল্য"
+                                    onChange={(e) => update(l.key, { price: e.target.value, sale: saleFrom(e.target.value, l.disc) })} /></td>
+                                  <td className="num"><input className="input input-sm w-disc num" type="number" min={0} max={100} step="any" value={l.disc} aria-label="ছাড় %"
+                                    onChange={(e) => update(l.key, { disc: e.target.value, sale: saleFrom(l.price, e.target.value), producerRate: false })} /></td>
+                                  <td className="num"><input className="input input-sm w-price num" type="number" min={0} step="0.01" value={l.sale} aria-label="বিক্রয় মূল্য"
+                                    onChange={(e) => update(l.key, { sale: e.target.value, disc: discFrom(l.price, e.target.value), producerRate: false })} /></td>
+                                </>
+                              )}
+                              <td className="num"><b>{tk((Math.abs(Number(l.qty)) || 0) * (Number(l.sale) || 0))}</b></td>
                             </>
                           )}
                           <td className="num">
@@ -247,7 +284,7 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                 <div><span className="muted">মোট কপি</span><span>{num(totals.copies)}</span></div>
                 {priced && (
                   <>
-                    <div><span className="muted">মোট মূল্য</span><span>{price(totals.gross)}</span></div>
+                    <div><span className="muted">{type === "receive" ? "মোট মূল্য" : "মুদ্রিত মূল্যে মোট"}</span><span>{price(totals.gross)}</span></div>
                     <div><span className="muted">ছাড়</span><span>− {price(totals.gross - totals.net)}</span></div>
                     <div className="grand"><span>{type === "receive" ? "মোট খরচ" : "প্রদেয়"}</span><span>{tk(totals.net)}</span></div>
                   </>

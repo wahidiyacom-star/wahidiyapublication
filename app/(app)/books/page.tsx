@@ -31,8 +31,8 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
                 left join parties pr on pr.id = b.producer_id ${w}`;
 
   const [rows, count, cats, producers] = await Promise.all([
-    query<{ id: number; title: string; author: string; isbn: string | null; category: string | null; format: string; mrp: number; reorder_level: number; qty: number; active: boolean; producer: string | null }>(
-      `select b.id, b.title, b.author, b.isbn, b.category, b.format, b.mrp::float8 as mrp, b.reorder_level, b.active, pr.name as producer,
+    query<{ id: number; title: string; author: string; isbn: string | null; category: string | null; format: string; mrp: number; reorder_level: number; qty: number; active: boolean; producer: string | null; sale_rate: number }>(
+      `select b.id, b.title, b.author, b.isbn, b.category, b.format, b.mrp::float8 as mrp, b.reorder_level, b.active, pr.name as producer, b.sale_rate::float8 as sale_rate,
               coalesce(st.qty, 0)::int as qty
        ${base} order by b.title limit ${PAGE_SIZE} offset ${(page - 1) * PAGE_SIZE}`, params),
     query<{ n: number; copies: number }>(`select count(*)::int as n, coalesce(sum(st.qty),0)::int as copies ${base}`, params),
@@ -92,7 +92,7 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
           <div className="table-wrap">
             <table className="responsive">
               <thead>
-                <tr><th>বই</th><th>ISBN</th><th>ক্যাটাগরি</th><th className="num">মুদ্রিত মূল্য</th><th className="num">মজুদ</th><th>অবস্থা</th></tr>
+                <tr><th>বই</th><th>ISBN</th><th>ক্যাটাগরি</th><th className="num">মুদ্রিত মূল্য</th><th className="num">বিক্রয় রেট</th><th className="num">মজুদ</th><th>অবস্থা</th></tr>
               </thead>
               <tbody>
                 {rows.map((b) => (
@@ -106,6 +106,7 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
                     <td className="mono hide-sm">{b.isbn ?? "—"}</td>
                     <td className="hide-sm">{b.category ?? "—"}</td>
                     <td className="num hide-sm">{price(b.mrp)}</td>
+                    <td className="num hide-sm">{price(b.sale_rate)}</td>
                     <td className="num"><b>{num(b.qty)}</b></td>
                     <td><StockBadge qty={b.qty} reorder={b.reorder_level} /></td>
                   </tr>

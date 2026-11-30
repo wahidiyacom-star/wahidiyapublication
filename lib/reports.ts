@@ -28,7 +28,7 @@ export async function salesReport(from: string, to: string, producer = "") {
      select b.id, b.title, b.author, b.isbn,
             coalesce(sum(l.qty) filter (where d.type = 'dispatch'), 0)::int as sold,
             coalesce(sum(l.qty) filter (where d.type = 'return'), 0)::int as returned,
-            coalesce(sum((case when d.type = 'dispatch' then 1 else -1 end) * l.qty * l.unit_price * (1 - l.discount_pct / 100)), 0)::float8 as value
+            coalesce(sum((case when d.type = 'dispatch' then 1 else -1 end) * l.qty * l.sale_price), 0)::float8 as value
        from documents d join document_lines l on l.document_id = d.id join books b on b.id = l.book_id
       where d.status = 'posted' and d.type in ('dispatch','return') and d.doc_date between $1::date and $2::date
         and ($3 = '' or b.producer_id = nullif($3, '')::int)
@@ -41,8 +41,8 @@ export async function partyReport(from: string, to: string) {
      select p.id, p.name, p.kind,
             coalesce(sum(l.qty) filter (where d.type = 'dispatch'), 0)::int as sold,
             coalesce(sum(l.qty) filter (where d.type = 'return'), 0)::int as returned,
-            coalesce(sum(l.qty * l.unit_price * (1 - l.discount_pct / 100)) filter (where d.type = 'dispatch'), 0)::float8 as out_value,
-            coalesce(sum(l.qty * l.unit_price * (1 - l.discount_pct / 100)) filter (where d.type = 'return'), 0)::float8 as ret_value
+            coalesce(sum(l.qty * l.sale_price) filter (where d.type = 'dispatch'), 0)::float8 as out_value,
+            coalesce(sum(l.qty * l.sale_price) filter (where d.type = 'return'), 0)::float8 as ret_value
        from documents d join document_lines l on l.document_id = d.id join parties p on p.id = d.party_id
       where d.status = 'posted' and d.type in ('dispatch','return') and d.doc_date between $1::date and $2::date
       group by p.id) x order by out_value - ret_value desc`, [from, to]);

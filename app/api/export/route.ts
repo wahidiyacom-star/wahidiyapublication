@@ -37,15 +37,15 @@ export async function GET(req: Request) {
   } else if (r === "documents") {
     const data = await query(
       `select d.doc_no, d.doc_date::text as doc_date, d.type, d.status, p.name as party, fl.name as from_name, tl.name as to_name,
-              d.reference, b.title, b.isbn, l.qty, l.unit_price, l.discount_pct,
-              round(l.qty * l.unit_price * (1 - l.discount_pct / 100), 2) as total
+              d.reference, b.title, b.isbn, l.qty, l.unit_price, l.discount_pct, l.sale_price,
+              round(l.qty * l.sale_price, 2) as total
          from documents d join document_lines l on l.document_id = d.id join books b on b.id = l.book_id
          left join parties p on p.id = d.party_id
          left join locations fl on fl.id = d.from_location_id left join locations tl on tl.id = d.to_location_id
         where d.doc_date between $1::date and $2::date order by d.doc_date, d.id, l.id`, [from, to]);
-    head = ["চালান নং", "তারিখ", "ধরন", "অবস্থা", "পার্টি", "থেকে", "যেখানে", "রেফারেন্স", "বই", "ISBN", "কপি", "মূল্য", "ছাড় %", "মোট"];
+    head = ["চালান নং", "তারিখ", "ধরন", "অবস্থা", "পার্টি", "থেকে", "যেখানে", "রেফারেন্স", "বই", "ISBN", "সংখ্যা", "মুদ্রিত মূল্য", "ছাড় %", "বিক্রয় মূল্য", "মোট মূল্য"];
     rows = data.map((d) => [d.doc_no, d.doc_date, isDocType(d.type) ? DOC_TYPES[d.type].label : d.type, d.status === "void" ? "বাতিল" : "পোস্টেড",
-      d.party, d.from_name, d.to_name, d.reference, d.title, d.isbn, d.qty, d.unit_price, d.discount_pct, d.total]);
+      d.party, d.from_name, d.to_name, d.reference, d.title, d.isbn, d.qty, d.unit_price, d.discount_pct, d.sale_price, d.total]);
     name = `documents-${from}-to-${to}`;
   } else {
     return new Response("Unknown report", { status: 400 });

@@ -34,11 +34,11 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
   const [sum, docs, own] = await Promise.all([
     one<{ out_copies: number; out_value: number; ret_copies: number; ret_value: number; in_copies: number; in_value: number }>(
       `select coalesce(sum(l.qty) filter (where d.type='dispatch'),0)::int as out_copies,
-              coalesce(sum(l.qty*l.unit_price*(1-l.discount_pct/100)) filter (where d.type='dispatch'),0)::float8 as out_value,
+              coalesce(sum(l.qty*l.sale_price) filter (where d.type='dispatch'),0)::float8 as out_value,
               coalesce(sum(l.qty) filter (where d.type='return'),0)::int as ret_copies,
-              coalesce(sum(l.qty*l.unit_price*(1-l.discount_pct/100)) filter (where d.type='return'),0)::float8 as ret_value,
+              coalesce(sum(l.qty*l.sale_price) filter (where d.type='return'),0)::float8 as ret_value,
               coalesce(sum(l.qty) filter (where d.type='receive'),0)::int as in_copies,
-              coalesce(sum(l.qty*l.unit_price*(1-l.discount_pct/100)) filter (where d.type='receive'),0)::float8 as in_value
+              coalesce(sum(l.qty*l.sale_price) filter (where d.type='receive'),0)::float8 as in_value
          from documents d join document_lines l on l.document_id = d.id
         where d.party_id = $1 and d.status = 'posted'`, [id]),
     listDocuments({ party: String(id), limit: 20, offset: 0 }),

@@ -32,7 +32,7 @@ export async function listDocuments(opts: {
          left join locations fl on fl.id = d.from_location_id
          left join locations tl on tl.id = d.to_location_id
          left join lateral (
-           select sum(abs(qty)) as copies, sum(qty * unit_price * (1 - discount_pct / 100)) as amount
+           select sum(abs(qty)) as copies, sum(qty * sale_price) as amount
              from document_lines where document_id = d.id
          ) t on true
         where ${w}
@@ -54,11 +54,14 @@ export type BookOption = {
   producer_id: number | null;
   /** গুদামজাত মূল্য: সর্বশেষ মুদ্রণ গ্রহণ চালানের দাম, না থাকলে বইয়ের উৎপাদন খরচ */
   stock_price: number;
+  /** বই পাতায় নির্ধারিত বিক্রয় রেট */
+  sale_rate: number;
 };
 
 export async function bookOptions() {
   return query<BookOption>(
     `select b.id, b.title, b.author, b.isbn, b.mrp::float8 as mrp, b.cost::float8 as cost, b.producer_id,
+            b.sale_rate::float8 as sale_rate,
             coalesce((select l.unit_price from document_lines l join documents d on d.id = l.document_id
                        where l.book_id = b.id and d.type = 'receive' and d.status = 'posted' and l.unit_price > 0
                        order by d.doc_date desc, d.id desc limit 1), b.cost)::float8 as stock_price
@@ -95,11 +98,11 @@ export async function producerBooks(producerId: number) {
                        where l2.book_id = b.id and d2.status = 'posted' and d2.type = 'receive'), 0)::int as received,
             coalesce(sum(case d.type when 'dispatch' then l.qty else -l.qty end)
                      filter (where d.id is not null and d.party_id is distinct from $1::int), 0)::int as other_copies,
-            coalesce(sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.unit_price * (1 - l.discount_pct / 100))
+            coalesce(sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.sale_price)
                      filter (where d.id is not null and d.party_id is distinct from $1::int), 0)::float8 as other_value,
             coalesce(sum(case d.type when 'dispatch' then l.qty else -l.qty end)
                      filter (where d.id is not null and d.party_id = $1::int), 0)::int as own_copies,
-            coalesce(sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.unit_price * (1 - l.discount_pct / 100))
+            coalesce(sum((case d.type when 'dispatch' then 1 else -1 end) * l.qty * l.sale_price)
                      filter (where d.id is not null and d.party_id = $1::int), 0)::float8 as own_value
        from books b
        left join document_lines l on l.book_id = b.id

@@ -25,7 +25,7 @@ export default async function Dashboard() {
       select to_char(date_trunc('month', d.doc_date), 'YYYY-MM') as m,
              sum(case d.type when 'dispatch' then l.qty when 'return' then -l.qty else 0 end)::int as sold,
              sum((case d.type when 'dispatch' then 1 when 'return' then -1 else 0 end)
-                 * l.qty * l.unit_price * (1 - l.discount_pct / 100))::float8 as value,
+                 * l.qty * l.sale_price)::float8 as value,
              sum(case when d.type = 'receive' then l.qty else 0 end)::int as printed
         from documents d join document_lines l on l.document_id = d.id
        where d.status = 'posted'

@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { one, query } from "@/lib/db";
 import { date, num, price, tk } from "@/lib/format";
 import { DOC_TYPES, isDocType, sp, type SearchParams } from "@/lib/constants";
+import { getOrg } from "@/lib/org";
 import { VoidForm } from "./VoidForm";
 
 export const metadata = { title: "চালান" };
@@ -27,20 +28,24 @@ export default async function DocumentPage({ params, searchParams }: { params: P
            left join users cu on cu.id = d.created_by
            left join users vu on vu.id = d.voided_by
           where d.id = $1`, [id]),
-    query<{ book_id: number; title: string; author: string; isbn: string | null; qty: number; unit_price: number; discount_pct: number }>(
-      `select l.book_id, b.title, b.author, b.isbn, l.qty, l.unit_price::float8 as unit_price, l.discount_pct::float8 as discount_pct
+    query<{ book_id: number; title: string; author: string; isbn: string | null; qty: number; unit_price: number; discount_pct: number; sale_price: number }>(
+      `select l.book_id, b.title, b.author, b.isbn, l.qty, l.unit_price::float8 as unit_price,
+              l.discount_pct::float8 as discount_pct, l.sale_price::float8 as sale_price
          from document_lines l join books b on b.id = l.book_id where l.document_id = $1 order by l.id`, [id]),
   ]);
   if (!d) notFound();
   const type = isDocType(d.type) ? d.type : "adjust";
   const t = DOC_TYPES[type];
   const priced = type === "receive" || type === "dispatch" || type === "return";
+  const isSale = type === "dispatch" || type === "return";
+  const pct = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
   const gross = lines.reduce((a, l) => a + Math.abs(l.qty) * l.unit_price, 0);
-  const net = lines.reduce((a, l) => a + Math.abs(l.qty) * l.unit_price * (1 - l.discount_pct / 100), 0);
+  const net = lines.reduce((a, l) => a + Math.abs(l.qty) * l.sale_price, 0);
   const copies = lines.reduce((a, l) => a + Math.abs(l.qty), 0);
   const isVoid = d.status === "void";
-  const pub = process.env.PUBLISHER_NAME || "প্রকাশনী";
-  const pubAddr = process.env.PUBLISHER_ADDRESS || "";
+  const org = await getOrg();
+  const contact = [org.phone && `ফোন: ${org.phone}`, org.email, org.website?.replace(/^https?:\/\//, "")].filter(Boolean).join(" · ");
+  const ids = [org.trade_license && `ট্রেড লাইসেন্স: ${org.trade_license}`, org.bin && `BIN: ${org.bin}`].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -65,9 +70,15 @@ export default async function DocumentPage({ params, searchParams }: { params: P
       <div className="grid-main">
         <article className="card invoice">
           <header className="invoice-head">
-            <div>
-              <div className="pub">{pub}</div>
-              {pubAddr && <div className="small muted" style={{ maxWidth: 360 }}>{pubAddr}</div>}
+            <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
+              {org.logo && <img className="invoice-logo" src={org.logo} alt="" />}
+              <div>
+                <div className="pub">{org.displayName}</div>
+                {org.tagline && <div className="small">{org.tagline}</div>}
+                {org.address && <div className="small muted" style={{ maxWidth: 380, whiteSpace: "pre-line" }}>{org.address}</div>}
+                {contact && <div className="small muted">{contact}</div>}
+                {ids && <div className="small muted">{ids}</div>}
+              </div>
             </div>
             <div className="doc-title">
               <b>{t.label}</b>
@@ -95,8 +106,10 @@ export default async function DocumentPage({ params, searchParams }: { params: P
             <table>
               <thead>
                 <tr>
-                  <th style={{ width: 36 }}>#</th><th>বই</th><th className="num">কপি</th>
-                  {priced && <><th className="num">মূল্য</th><th className="num">ছাড়</th><th className="num">মোট</th></>}
+                  <th style={{ width: 36 }}>#</th><th>বই</th><th className="num">সংখ্যা</th>
+                  {isSale && <><th className="num">মুদ্রিত মূল্য</th><th className="num">ছাড় %</th><th className="num">বিক্রয় মূল্য</th></>}
+                  {type === "receive" && <th className="num">প্রতি কপি দর</th>}
+                  {priced && <th className="num">মোট মূল্য</th>}
                 </tr>
               </thead>
               <tbody>
@@ -105,23 +118,35 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                     <td className="muted">{i + 1}</td>
                     <td><Link href={`/books/${l.book_id}`} className="title">{l.title}</Link><div className="meta">{l.author}{l.isbn ? ` · ISBN ${l.isbn}` : ""}</div></td>
                     <td className="num">{type === "adjust" && l.qty > 0 ? "+" : type === "adjust" ? "−" : ""}{num(Math.abs(l.qty))}</td>
-                    {priced && <>
+                    {isSale && <>
                       <td className="num">{price(l.unit_price)}</td>
-                      <td className="num">{l.discount_pct ? `${l.discount_pct}%` : "—"}</td>
-                      <td className="num">{price(Math.abs(l.qty) * l.unit_price * (1 - l.discount_pct / 100))}</td>
+                      <td className="num">{l.discount_pct ? `${pct(l.discount_pct)}%` : "—"}</td>
+                      <td className="num">{price(l.sale_price)}</td>
                     </>}
+                    {type === "receive" && <td className="num">{price(l.sale_price)}</td>}
+                    {priced && <td className="num"><b>{price(Math.abs(l.qty) * l.sale_price)}</b></td>}
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
                   <td colSpan={2}>মোট</td><td className="num">{num(copies)}</td>
-                  {priced && <><td className="num">{price(gross)}</td><td className="num">−{price(gross - net)}</td><td className="num">{tk(net)}</td></>}
+                  {isSale && <td colSpan={3} />}
+                  {type === "receive" && <td />}
+                  {priced && <td className="num">{price(net)}</td>}
                 </tr>
               </tfoot>
             </table>
           </div>
+          {isSale && (
+            <div className="invoice-sum">
+              <div><span>মুদ্রিত মূল্যে মোট</span><span>{price(gross)}</span></div>
+              <div><span>মোট ছাড়</span><span>−{price(gross - net)}</span></div>
+              <div className="grand"><span>{type === "return" ? "ফেরত মূল্য" : "প্রদেয় মোট"}</span><span>{price(net)}</span></div>
+            </div>
+          )}
           {d.note && <p style={{ marginTop: 16 }}><span className="muted">নোট: </span>{d.note}</p>}
+          {org.invoice_note && <div className="invoice-foot">{org.invoice_note}</div>}
           <div className="signs print-only">
             <div>প্রস্তুতকারী</div><div>{type === "dispatch" ? "প্রাপকের স্বাক্ষর" : "গ্রহীতা"}</div><div>অনুমোদনকারী</div>
           </div>

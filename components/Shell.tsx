@@ -16,8 +16,8 @@ const NAV = [
   { href: "/reports", label: "রিপোর্ট", icon: "chart" },
 ];
 
-export function Shell({ user, publisher, children }: {
-  user: { name: string; role: string }; publisher: string; children: ReactNode;
+export function Shell({ user, publisher, logo, children }: {
+  user: { name: string; role: string }; publisher: string; logo?: string | null; children: ReactNode;
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -28,7 +28,11 @@ export function Shell({ user, publisher, children }: {
     <div className="shell" data-open={open}>
       <aside className="sidebar" aria-label="প্রধান মেনু">
         <div className="brand">
-          <div className="brand-mark"><Icon name="book" size={19} /></div>
+          {logo ? (
+            <div className="brand-mark has-logo"><img src={logo} alt="" /></div>
+          ) : (
+            <div className="brand-mark"><Icon name="book" size={19} /></div>
+          )}
           <div><b>বইঘর</b><span>{publisher}</span></div>
         </div>
         <nav className="nav">
@@ -54,7 +58,7 @@ export function Shell({ user, publisher, children }: {
       <div>
         <header className="topbar">
           <button className="icon-btn" aria-label="মেনু খুলুন" onClick={() => setOpen(true)}><Icon name="menu" size={20} /></button>
-          <b>বইঘর</b>
+          <b>{publisher}</b>
         </header>
         <main className="main">{children}</main>
       </div>
