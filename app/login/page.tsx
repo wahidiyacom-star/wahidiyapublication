@@ -31,9 +31,7 @@ export default async function LoginPage() {
     <main className="auth">
       <section className="auth-art" aria-hidden="true">
         <div className="brand" style={{ padding: 0 }}>
-          {org?.logo ? <div className="brand-mark has-logo"><img src={org.logo} alt="" /></div> : <div className="brand-mark">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" /></svg>
-          </div>}
+          <div className="brand-mark has-logo"><img src={org?.logo || "/app-logo.png"} alt="" /></div>
           <div><b>{publisher}</b><span>{org?.tagline || "স্টক ম্যানেজমেন্ট"}</span></div>
         </div>
         <div>

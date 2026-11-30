@@ -23,7 +23,10 @@ export async function generateMetadata(): Promise<Metadata> {
       title: shortTitle,
     },
     icons: {
-      icon: "/icon.svg",
+      icon: [
+        { url: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
+        { url: "/pwa-512x512.png", sizes: "512x512", type: "image/png" },
+      ],
       apple: "/apple-touch-icon.png",
     },
   };

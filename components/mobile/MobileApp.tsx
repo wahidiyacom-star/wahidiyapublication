@@ -142,8 +142,8 @@ export function MobileApp() {
       <div className="mob-wrap" style={{ justifyContent: "center", padding: "24px 16px" }}>
         <div className="card card-body stack" style={{ gap: 16 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div className="brand-mark">
-              <Icon name="book" size={20} />
+            <div className="brand-mark has-logo" style={{ width: 46, height: 46, padding: 4 }}>
+              <img src="/app-logo.png" alt="আত-তুরাস ফাউন্ডেশন" />
             </div>
             <div>
               <h1 style={{ fontSize: 20, margin: 0 }}>আত-তুরাস ফাউন্ডেশন</h1>
@@ -232,8 +232,8 @@ export function MobileApp() {
   return (
     <div className="mob-wrap">
       <header className="mob-head no-print">
-        <div className="brand-mark" style={{ width: 34, height: 34, borderRadius: 8 }}>
-          <Icon name="book" size={17} />
+        <div className="brand-mark has-logo" style={{ width: 34, height: 34, borderRadius: 8, padding: 3 }}>
+          <img src="/app-logo.png" alt="" />
         </div>
         <div className="title">
           <b>{org?.name || "আত-তুরাস ফাউন্ডেশন"}</b>

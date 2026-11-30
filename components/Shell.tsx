@@ -30,11 +30,7 @@ export function Shell({ user, publisher, tagline, logo, children }: {
     <div className="shell" data-open={open}>
       <aside className="sidebar" aria-label="প্রধান মেনু">
         <div className="brand">
-          {logo ? (
-            <div className="brand-mark has-logo"><img src={logo} alt="" /></div>
-          ) : (
-            <div className="brand-mark"><Icon name="book" size={19} /></div>
-          )}
+          <div className="brand-mark has-logo"><img src={logo || "/app-logo.png"} alt="" /></div>
           <div><b>{publisher}</b><span>{tagline || "স্টক ম্যানেজমেন্ট"}</span></div>
         </div>
         <nav className="nav">
