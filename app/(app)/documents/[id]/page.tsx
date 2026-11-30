@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/ClientBits";
+import { ShareInvoice } from "@/components/ShareInvoice";
 import { Icon } from "@/components/Icon";
 import { PageHeader, TypeBadge } from "@/components/ui";
 import { deleteDocument, voidDocument } from "@/lib/actions/documents";
@@ -21,7 +22,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
   const saved = sp(sq.saved) === "1";
   const updated = sp(sq.updated) === "1";
   if (!Number.isInteger(id)) notFound();
-  const [d, lines] = await Promise.all([
+  const [d, lines, charges] = await Promise.all([
     one(`select d.*, p.name as party_name, p.phone as party_phone, p.address as party_address,
                 fl.name as from_name, tl.name as to_name, cu.name as created_by_name, vu.name as voided_by_name,
                 uu.name as updated_by_name
@@ -37,6 +38,8 @@ export default async function DocumentPage({ params, searchParams }: { params: P
       `select l.book_id, b.title, b.author, b.isbn, l.qty, l.unit_price::float8 as unit_price,
               l.discount_pct::float8 as discount_pct, l.sale_price::float8 as sale_price
          from document_lines l join books b on b.id = l.book_id where l.document_id = $1 order by l.id`, [id]),
+    query<{ label: string; amount: number }>(
+      `select label, amount::float8 as amount from document_charges where document_id = $1 order by id`, [id]),
   ]);
   if (!d) notFound();
   const type = isDocType(d.type) ? d.type : "adjust";
@@ -46,6 +49,8 @@ export default async function DocumentPage({ params, searchParams }: { params: P
   const pct = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
   const gross = lines.reduce((a, l) => a + Math.abs(l.qty) * l.unit_price, 0);
   const net = lines.reduce((a, l) => a + Math.abs(l.qty) * l.sale_price, 0);
+  const chargesTotal = charges.reduce((a, c) => a + c.amount, 0);
+  const payable = net + chargesTotal;
   const copies = lines.reduce((a, l) => a + Math.abs(l.qty), 0);
   const isVoid = d.status === "void";
   const org = await getOrg();
@@ -60,6 +65,8 @@ export default async function DocumentPage({ params, searchParams }: { params: P
           title={<span className="mono">{d.doc_no}</span>}
           sub={<><TypeBadge type={type} /> {isVoid && <span className="badge tone-danger">বাতিল</span>} {date(d.doc_date)}</>}
           actions={<>
+            <ShareInvoice targetId="invoice" fileName={d.doc_no} phone={d.party_phone}
+              text={`${org.displayName} — ${t.label} ${d.doc_no}, তারিখ ${date(d.doc_date)}${priced ? `, ${isSale && type !== "return" ? "প্রদেয়" : "মোট"} ${tk(payable)}` : ""}`} />
             <PrintButton />
             <Link className="btn btn-primary" href={`/documents/new?type=${type}`}><Icon name="plus" size={16} />নতুন {t.short}</Link>
           </>}
@@ -74,7 +81,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
       </div>
 
       <div className="grid-main">
-        <article className="card invoice">
+        <article className="card invoice" id="invoice">
           <header className="invoice-head">
             <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
               {org.logo && <img className="invoice-logo" src={org.logo} alt="" />}
@@ -144,11 +151,17 @@ export default async function DocumentPage({ params, searchParams }: { params: P
               </tfoot>
             </table>
           </div>
-          {isSale && (
+          {(isSale || charges.length > 0) && (
             <div className="invoice-sum">
-              <div><span>মুদ্রিত মূল্যে মোট</span><span>{price(gross)}</span></div>
-              <div><span>মোট ছাড়</span><span>−{price(gross - net)}</span></div>
-              <div className="grand"><span>{type === "return" ? "ফেরত মূল্য" : "প্রদেয় মোট"}</span><span>{price(net)}</span></div>
+              {isSale && <>
+                <div><span>মুদ্রিত মূল্যে মোট</span><span>{price(gross)}</span></div>
+                <div><span>মোট ছাড়</span><span>−{price(gross - net)}</span></div>
+              </>}
+              {charges.length > 0 && <div><span>বইয়ের মোট</span><span>{price(net)}</span></div>}
+              {charges.map((c, i) => (
+                <div key={i}><span>{c.label}</span><span>{c.amount < 0 ? "−" : "+"}{price(Math.abs(c.amount))}</span></div>
+              ))}
+              <div className="grand"><span>{type === "return" ? "ফেরত মূল্য" : type === "receive" ? "মোট বিল" : "প্রদেয় মোট"}</span><span>{price(payable)}</span></div>
             </div>
           )}
           {d.note && <p style={{ marginTop: 16 }}><span className="muted">নোট: </span>{d.note}</p>}
@@ -166,7 +179,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                 <dt>অবস্থা</dt><dd>{isVoid ? <span className="badge tone-danger">বাতিল</span> : <span className="badge tone-in">পোস্টেড</span>}</dd>
                 <dt>টাইটেল</dt><dd>{num(lines.length)}</dd>
                 <dt>কপি</dt><dd>{num(copies)}</dd>
-                {priced && <><dt>নিট মূল্য</dt><dd>{tk(net)}</dd></>}
+                {priced && <><dt>{charges.length ? "প্রদেয় (চার্জসহ)" : "নিট মূল্য"}</dt><dd>{tk(payable)}</dd></>}
                 <dt>লিখেছেন</dt><dd>{d.created_by_name ?? "—"}</dd>
                 <dt>সময়</dt><dd>{date(d.created_at)}</dd>
                 {d.updated_at && <><dt>শেষ এডিট</dt><dd>{d.updated_by_name ?? "—"}, {date(d.updated_at)}</dd></>}

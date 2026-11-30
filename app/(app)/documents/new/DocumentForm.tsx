@@ -32,7 +32,14 @@ export type DocInitial = {
   id: number; doc_no: string; doc_date: string; from_location_id: number | null; to_location_id: number | null;
   party_id: number | null; reference: string | null; note: string | null;
   lines: { book_id: number; qty: number; unit_price: number; discount_pct: number; sale_price: number }[];
+  charges: { label: string; amount: number }[];
 };
+
+type Charge = { key: number; label: string; amount: string };
+const CHARGE_PRESETS = ["কুরিয়ার / পরিবহন খরচ", "প্যাকিং খরচ", "লেবার / কুলি খরচ", "ভ্যাট", "বিশেষ ছাড় (−)", "অন্যান্য"];
+
+/** পার্টির ধরন অনুযায়ী দর: পরিবেশক/বইবিক্রেতা/প্রতিষ্ঠান → পাইকারী, ব্যক্তি/পাঠক → খুচরা */
+const WHOLESALE_KINDS = ["distributor", "bookshop", "producer", "press"];
 
 export function DocumentForm({ type, books, locations, parties, stock, initialBook, initialParty = 0, today, initial, nextNo }: {
   type: DocType; books: BookOption[]; locations: Loc[]; parties: Party[];
@@ -79,13 +86,15 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
       const sale = String(b.stock_price);
       return { price: String(b.mrp), disc: discFrom(String(b.mrp), sale), sale, producerRate: true };
     }
-    // পার্টির নিজস্ব ছাড় থাকলে সেটা; না থাকলে বই পাতার নির্ধারিত বিক্রয় রেট
-    const pd = parties.find((p) => p.id === pid)?.default_discount ?? 0;
-    if (pd > 0) {
-      const d = String(pd);
+    const party = parties.find((p) => p.id === pid);
+    // পার্টির জন্য আলাদা ছাড় ঠিক করা থাকলে সেটাই আগে
+    if (party && party.default_discount > 0) {
+      const d = String(party.default_discount);
       return { price: String(b.mrp), disc: d, sale: saleFrom(String(b.mrp), d), producerRate: false };
     }
-    const sale = String(b.sale_rate > 0 ? b.sale_rate : b.mrp);
+    // পাইকারী (পরিবেশক/বইবিক্রেতা) বা খুচরা (ব্যক্তি/পাঠক) দর
+    const rate = party && WHOLESALE_KINDS.includes(party.kind) ? b.wholesale_rate : b.sale_rate;
+    const sale = String(rate > 0 ? rate : b.mrp);
     return { price: String(b.mrp), disc: discFrom(String(b.mrp), sale), sale, producerRate: false };
   };
   const newLine = (bookId: number): Line => ({ key: keyRef.current++, bookId, qty: "", ...pricing(bookId, partyId) });
@@ -98,6 +107,13 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
     }
     return initialBook && bookById.has(initialBook) ? [newLine(initialBook)] : [];
   });
+
+  const chargeKey = useRef(1);
+  const [charges, setCharges] = useState<Charge[]>(() =>
+    (initial?.charges ?? []).map((c) => ({ key: chargeKey.current++, label: c.label, amount: String(c.amount) })));
+  const chargesTotal = charges.reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const badCharge = charges.some((c) => Number(c.amount) && !c.label.trim());
+  const updateCharge = (key: number, patch: Partial<Charge>) => setCharges((cs) => cs.map((c) => (c.key === key ? { ...c, ...patch } : c)));
 
   const outLoc = type === "adjust" ? to : from;
   const checkOut = type === "dispatch" || type === "transfer" || type === "adjust";
@@ -140,7 +156,7 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
   const invalidLine = lines.some((l) => !(Number(l.qty) > 0 || (type === "adjust" && Number(l.qty) < 0)));
   const anyShort = lines.some((l) => short(l.bookId));
   const sameLoc = type === "transfer" && from === to;
-  const missing = lines.length === 0 || invalidLine || anyShort || sameLoc || (needsParty && !partyId) ||
+  const missing = lines.length === 0 || badCharge || invalidLine || anyShort || sameLoc || (needsParty && !partyId) ||
     (needsFrom && !from) || (needsTo && !to);
 
   function submit() {
@@ -155,6 +171,7 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
         discount_pct: priced ? Number(l.disc) || 0 : 0,
         sale_price: priced ? Number(l.sale) || 0 : 0,
       })),
+      charges: priced ? charges.filter((c) => Number(c.amount)).map((c) => ({ label: c.label.trim(), amount: Number(c.amount) })) : [],
     };
     const fd = new FormData();
     fd.set("payload", JSON.stringify(payload));
@@ -184,12 +201,12 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                     {partyChoices.map((p) => <option key={p.id} value={p.id}>{p.name}{p.kind === "producer" ? " · উৎপাদক" : p.default_discount ? ` (${p.default_discount}% ছাড়)` : ""}</option>)}
                   </select>
                   {parties.length === 0 && <p className="hint">কোনো পার্টি নেই — <Link className="link" href="/parties/new">যোগ করুন</Link></p>}
-                  {producerLines > 0 && (
-                    <p className="hint" style={{ color: "var(--brand-text)" }}>
-                      {num(producerLines)}টি বই এই উৎপাদকের নিজের — গুদামজাত মূল্যে, ছাড় ছাড়া বসানো হয়েছে।
-                    </p>
-                  )}
-                  {type !== "receive" && partyId > 0 && <p className="hint">পার্টি বদলালে সব লাইনের দাম ও ছাড় নতুন পার্টি অনুযায়ী আবার বসে।</p>}
+                  {type !== "receive" && partyId > 0 && (() => {
+                    const pp = parties.find((x) => x.id === partyId);
+                    const kind = !pp ? "" : pp.default_discount > 0 ? `পার্টির নিজস্ব ছাড় ${pp.default_discount}%`
+                      : WHOLESALE_KINDS.includes(pp.kind) ? "পাইকারী দর" : "খুচরা দর";
+                    return <p className="hint">দর: <b>{kind}</b>{producerLines > 0 ? " (উৎপাদকের নিজের বই গুদামজাত মূল্যে)" : ""}। পার্টি বদলালে সব লাইনের দাম আবার বসে।</p>;
+                  })()}
                 </div>
               )}
               {needsFrom && (
@@ -305,6 +322,34 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
               </div>
             )}
           </section>
+
+          {priced && (
+            <section className="card">
+              <div className="card-head">
+                <div><h2>অতিরিক্ত চার্জ</h2><p>কুরিয়ার, প্যাকিং, লেবার ইত্যাদি — বাদ দিতে চাইলে পরিমাণ ঋণাত্মক (−) লিখুন</p></div>
+                <button type="button" className="btn btn-sm" onClick={() => setCharges((cs) => [...cs, { key: chargeKey.current++, label: "", amount: "" }])}>
+                  <Icon name="plus" size={14} />চার্জ যোগ করুন
+                </button>
+              </div>
+              {charges.length > 0 && (
+                <div className="card-body stack" style={{ gap: 10 }}>
+                  <datalist id="charge-presets">{CHARGE_PRESETS.map((c) => <option key={c} value={c} />)}</datalist>
+                  {charges.map((c) => (
+                    <div key={c.key} className="charge-row">
+                      <input className="input" list="charge-presets" placeholder="চার্জের নাম" aria-label="চার্জের নাম" value={c.label}
+                        onChange={(e) => updateCharge(c.key, { label: e.target.value })} />
+                      <input className="input num" type="number" step="0.01" placeholder="৳" aria-label="পরিমাণ" value={c.amount}
+                        onChange={(e) => updateCharge(c.key, { amount: e.target.value })} />
+                      <button type="button" className="btn btn-ghost btn-sm" aria-label="চার্জ সরান" onClick={() => setCharges((cs) => cs.filter((x) => x.key !== c.key))}>
+                        <Icon name="x" size={16} />
+                      </button>
+                    </div>
+                  ))}
+                  {badCharge && <p className="hint" style={{ color: "var(--danger)" }}>প্রতিটি চার্জের নাম লিখুন।</p>}
+                </div>
+              )}
+            </section>
+          )}
         </div>
 
         <aside className="sticky-side">
@@ -318,7 +363,10 @@ export function DocumentForm({ type, books, locations, parties, stock, initialBo
                   <>
                     <div><span className="muted">{type === "receive" ? "মোট মূল্য" : "মুদ্রিত মূল্যে মোট"}</span><span>{price(totals.gross)}</span></div>
                     <div><span className="muted">ছাড়</span><span>− {price(totals.gross - totals.net)}</span></div>
-                    <div className="grand"><span>{type === "receive" ? "মোট খরচ" : "প্রদেয়"}</span><span>{tk(totals.net)}</span></div>
+                    {charges.filter((c) => Number(c.amount)).map((c) => (
+                      <div key={c.key}><span className="muted">{c.label || "চার্জ"}</span><span>{Number(c.amount) < 0 ? "− " : "+ "}{price(Math.abs(Number(c.amount)))}</span></div>
+                    ))}
+                    <div className="grand"><span>{type === "receive" ? "মোট খরচ" : "প্রদেয়"}</span><span>{tk(totals.net + chargesTotal)}</span></div>
                   </>
                 )}
               </div>

@@ -415,3 +415,22 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .invoice-sum span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .invoice-sum .grand { font-weight: 700; font-size: 16px; border-top: 1px solid var(--text); padding-top: 8px; margin-top: 2px; }
 .lines td:first-child { min-width: 210px; }
+@media (max-width: 720px) { .spacer-md { display: none; } }
+.charge-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px auto; gap: 8px; align-items: center; }
+
+/* ---------- চালান ছবি / WhatsApp ---------- */
+.share-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: relative; }
+.btn-wa { background: #25d366; border-color: #1fb457; color: #08321a; }
+.btn-wa:hover { background: #1fc05c; border-color: #189b4b; }
+.share-msg { flex-basis: 100%; font-size: 13px; color: var(--ok); margin: 2px 0 0; }
+/* ছবি তোলার সময় চালান সবসময় হালকা থিমে, নির্দিষ্ট প্রস্থে */
+.invoice.capture {
+  width: 820px; max-width: none; border: 0; box-shadow: none; border-radius: 0;
+  color-scheme: light;
+  --bg: #ffffff; --surface: #ffffff; --surface-2: #f7f7f6; --border: #e7e5e4; --border-strong: #d6d3d1;
+  --text: #1c1917; --text-2: #44403c; --text-3: #6b6560;
+  --brand: #8a1c2b; --brand-text: #8a1c2b; --brand-soft: #fbeff1; --danger: #b42318;
+  background: #fff; color: #1c1917;
+}
+.invoice.capture a { color: inherit; }
+.invoice.capture .signs { display: grid !important; }

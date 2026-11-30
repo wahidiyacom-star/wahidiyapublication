@@ -61,9 +61,11 @@ export function BookForm({ book, categories, producers }: { book?: Book; categor
         </section>
 
         <section className="card">
-          <div className="card-head"><div><h2>দাম ও স্টক নিয়ম</h2><p>বিক্রয় চালানে এই রেট নিজে থেকে বসবে; প্রতিটি চালানে বদলানো যায়</p></div></div>
+          <div className="card-head"><div><h2>দাম ও স্টক নিয়ম</h2><p>পার্টির ধরন দেখে চালানে খুচরা বা পাইকারী দর নিজে থেকে বসবে; প্রতিটি চালানে বদলানো যায়</p></div></div>
           <div className="card-body form-grid">
-            <PriceFields mrp={String(v("mrp"))} disc={String(b.sale_discount ?? "0")} rate={String(b.sale_rate ?? "")} />
+            <PriceFields mrp={String(v("mrp"))}
+              retailDisc={String(b.sale_discount ?? "0")} retailRate={String(b.sale_rate ?? "")}
+              wholesaleDisc={String(b.wholesale_discount ?? "0")} wholesaleRate={String(b.wholesale_rate ?? "")} />
             <Field label="গুদামজাত মূল্য / উৎপাদন খরচ ৳" name="cost" col="col-6" hint="উৎপাদক যে দামে গুদামে রেখেছেন; উৎপাদক নিজে নিলে এই দাম">
               <input className="input" id="cost" name="cost" type="number" min={0} step="0.01" defaultValue={v("cost")} />
             </Field>

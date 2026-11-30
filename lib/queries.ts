@@ -26,7 +26,7 @@ export async function listDocuments(opts: {
     query<DocRow>(
       `select d.id, d.doc_no, d.type, d.doc_date, d.status, d.reference,
               p.name as party, fl.name as from_name, tl.name as to_name,
-              coalesce(t.copies, 0)::int as copies, coalesce(t.amount, 0)::float8 as amount
+              coalesce(t.copies, 0)::int as copies, (coalesce(t.amount, 0) + coalesce(c.charges, 0))::float8 as amount
          from documents d
          left join parties p on p.id = d.party_id
          left join locations fl on fl.id = d.from_location_id
@@ -35,6 +35,7 @@ export async function listDocuments(opts: {
            select sum(abs(qty)) as copies, sum(qty * sale_price) as amount
              from document_lines where document_id = d.id
          ) t on true
+         left join lateral (select sum(amount) as charges from document_charges where document_id = d.id) c on true
         where ${w}
         order by d.doc_date desc, d.id desc
         limit ${Number(opts.limit) | 0} offset ${Number(opts.offset) | 0}`,
@@ -54,15 +55,17 @@ export type BookOption = {
   producer_id: number | null;
   /** গুদামজাত মূল্য: সর্বশেষ মুদ্রণ গ্রহণ চালানের দাম, না থাকলে বইয়ের উৎপাদন খরচ */
   stock_price: number;
-  /** বই পাতায় নির্ধারিত বিক্রয় রেট */
+  /** বই পাতায় নির্ধারিত খুচরা দর (ব্যক্তি / পাঠক) */
   sale_rate: number;
+  /** বই পাতায় নির্ধারিত পাইকারী দর (পরিবেশক / বইবিক্রেতা) */
+  wholesale_rate: number;
 };
 
 /** সক্রিয় বই; include দিলে সেই বইগুলো আর্কাইভ হলেও আসে (পুরনো চালান এডিটের জন্য) */
 export async function bookOptions(include: number[] = []) {
   return query<BookOption>(
     `select b.id, b.title, b.author, b.isbn, b.mrp::float8 as mrp, b.cost::float8 as cost, b.producer_id,
-            b.sale_rate::float8 as sale_rate,
+            b.sale_rate::float8 as sale_rate, b.wholesale_rate::float8 as wholesale_rate,
             coalesce(lr.unit_price, b.cost)::float8 as stock_price
        from books b
        left join (

@@ -15,7 +15,7 @@ export default async function EditDocument({ params }: { params: Promise<{ id: s
   await requireAdmin();
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const d = await one<Omit<DocInitial, "lines"> & { type: string; status: string }>(
+  const d = await one<Omit<DocInitial, "lines" | "charges"> & { type: string; status: string }>(
     `select id, doc_no, type, status, to_char(doc_date, 'YYYY-MM-DD') as doc_date,
             from_location_id, to_location_id, party_id, reference, note
        from documents where id = $1`, [id]);
@@ -32,9 +32,13 @@ export default async function EditDocument({ params }: { params: Promise<{ id: s
     );
   }
 
-  const lines = await query<DocInitial["lines"][number]>(
-    `select book_id, qty, unit_price::float8 as unit_price, discount_pct::float8 as discount_pct, sale_price::float8 as sale_price
-       from document_lines where document_id = $1 order by id`, [id]);
+  const [lines, charges] = await Promise.all([
+    query<DocInitial["lines"][number]>(
+      `select book_id, qty, unit_price::float8 as unit_price, discount_pct::float8 as discount_pct, sale_price::float8 as sale_price
+         from document_lines where document_id = $1 order by id`, [id]),
+    query<DocInitial["charges"][number]>(
+      `select label, amount::float8 as amount from document_charges where document_id = $1 order by id`, [id]),
+  ]);
   const bookIds = lines.map((l) => l.book_id);
   const locIds = [d.from_location_id, d.to_location_id].filter((x): x is number => Boolean(x));
   const [books, locations, parties, stock] = await Promise.all([
@@ -59,7 +63,7 @@ export default async function EditDocument({ params }: { params: Promise<{ id: s
         <span>সেভ করলে চালানের আগের লাইনগুলো এই নতুন লাইন দিয়ে বদলে যাবে, আর স্টক নতুন করে হিসাব হবে। আগের অবস্থা অডিট লগে জমা থাকবে।</span>
       </div>
       <DocumentForm type={type} books={books} locations={locations} parties={parties} stock={stock}
-        initialBook={null} today={isoDate()} initial={{ ...d, lines }} />
+        initialBook={null} today={isoDate()} initial={{ ...d, lines, charges }} />
     </>
   );
 }

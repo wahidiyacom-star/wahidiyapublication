@@ -12,7 +12,8 @@ export default async function EditBook({ params }: { params: Promise<{ id: strin
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
   const [book, cats] = await Promise.all([
-    one(`select *, mrp::float8 as mrp, cost::float8 as cost, sale_rate::float8 as sale_rate, sale_discount::float8 as sale_discount
+    one(`select *, mrp::float8 as mrp, cost::float8 as cost, sale_rate::float8 as sale_rate, sale_discount::float8 as sale_discount,
+                  wholesale_rate::float8 as wholesale_rate, wholesale_discount::float8 as wholesale_discount
            from books where id = $1`, [id]),
     query<{ category: string }>(`select distinct category from books where category is not null order by 1`),
   ]);

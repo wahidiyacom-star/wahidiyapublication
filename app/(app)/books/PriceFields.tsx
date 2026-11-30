@@ -4,45 +4,69 @@ import { useState } from "react";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const s2 = (n: number) => (Number.isFinite(n) ? String(r2(n)) : "");
+const rateFrom = (m: string, d: string) => (m === "" ? "" : s2((Number(m) || 0) * (1 - (Number(d) || 0) / 100)));
+const discFrom = (m: string, r: string) => {
+  const mv = Number(m) || 0;
+  return mv > 0 && r !== "" ? s2(Math.min(100, Math.max(0, (1 - (Number(r) || 0) / mv) * 100))) : "0";
+};
 
 /**
- * মুদ্রিত মূল্য → ছাড় % ↔ বিক্রয় রেট।
- * ছাড় % লিখলে রেট হিসাব হয়, রেট লিখলে ছাড় % হিসাব হয়; মুদ্রিত মূল্য বদলালে ছাড় % ঠিক রেখে রেট বদলায়।
+ * মুদ্রিত মূল্য, আর তার সাথে দুই রকম দর:
+ *  - খুচরা কমিশন % ↔ খুচরা দর (ব্যক্তি / পাঠক)
+ *  - পাইকারী কমিশন % ↔ পাইকারী দর (পরিবেশক / বইবিক্রেতা)
+ * কমিশন % লিখলে দর হিসাব হয়, দর লিখলে কমিশন % হিসাব হয়;
+ * মুদ্রিত মূল্য বদলালে কমিশন % ঠিক রেখে দুটি দরই নতুন করে হিসাব হয়।
  */
-export function PriceFields({ mrp: mrp0, disc: disc0, rate: rate0 }: { mrp: string; disc: string; rate: string }) {
-  const [mrp, setMrp] = useState(mrp0);
-  const [disc, setDisc] = useState(disc0 || "0");
-  const [rate, setRate] = useState(rate0 || mrp0);
+export function PriceFields(p: {
+  mrp: string; retailDisc: string; retailRate: string; wholesaleDisc: string; wholesaleRate: string;
+}) {
+  const [mrp, setMrp] = useState(p.mrp);
+  const [rd, setRd] = useState(p.retailDisc || "0");
+  const [rr, setRr] = useState(p.retailRate || p.mrp);
+  const [wd, setWd] = useState(p.wholesaleDisc || "0");
+  const [wr, setWr] = useState(p.wholesaleRate || p.mrp);
 
-  const rateFrom = (m: string, d: string) => (m === "" ? "" : s2((Number(m) || 0) * (1 - (Number(d) || 0) / 100)));
-  const discFrom = (m: string, r: string) => {
-    const mv = Number(m) || 0;
-    return mv > 0 && r !== "" ? s2(Math.min(100, Math.max(0, (1 - (Number(r) || 0) / mv) * 100))) : "0";
+  const over = (r: string) => mrp !== "" && r !== "" && Number(r) > Number(mrp);
+  const pair = (kind: "retail" | "wholesale") => {
+    const isR = kind === "retail";
+    const [d, setD, r, setR] = isR ? [rd, setRd, rr, setRr] as const : [wd, setWd, wr, setWr] as const;
+    const name = isR ? { d: "sale_discount", r: "sale_rate" } : { d: "wholesale_discount", r: "wholesale_rate" };
+    const label = isR ? "খুচরা" : "পাইকারী";
+    return (
+      <>
+        <div className="field col-4">
+          <label htmlFor={name.d}>{label} কমিশন %</label>
+          <input className="input" id={name.d} name={name.d} type="number" min={0} max={100} step="any" value={d}
+            onChange={(e) => { setD(e.target.value); setR(rateFrom(mrp, e.target.value)); }} />
+          <p className="hint">{isR ? "ব্যক্তি / পাঠককে দিলে" : "পরিবেশক / বইবিক্রেতাকে দিলে"}</p>
+        </div>
+        <div className="field col-4">
+          <label htmlFor={name.r}>{label} দর ৳</label>
+          <input className="input" id={name.r} name={name.r} type="number" min={0} step="0.01" value={r}
+            onChange={(e) => { setR(e.target.value); setD(discFrom(mrp, e.target.value)); }} />
+          <p className="hint" style={over(r) ? { color: "var(--danger)" } : undefined}>
+            {over(r) ? "দর মুদ্রিত মূল্যের বেশি" : "লিখলে কমিশন % নিজে বসবে"}
+          </p>
+        </div>
+      </>
+    );
   };
-  const over = Number(rate) > Number(mrp) && mrp !== "";
 
   return (
     <>
       <div className="field col-4">
         <label htmlFor="mrp">মুদ্রিত মূল্য (MRP) ৳<span className="req">*</span></label>
         <input className="input" id="mrp" name="mrp" type="number" min={0} step="0.01" required value={mrp}
-          onChange={(e) => { setMrp(e.target.value); setRate(rateFrom(e.target.value, disc)); }} />
+          onChange={(e) => {
+            setMrp(e.target.value);
+            setRr(rateFrom(e.target.value, rd));
+            setWr(rateFrom(e.target.value, wd));
+          }} />
         <p className="hint">বইয়ের গায়ে ছাপা দাম</p>
       </div>
-      <div className="field col-4">
-        <label htmlFor="sale_discount">ছাড় %</label>
-        <input className="input" id="sale_discount" name="sale_discount" type="number" min={0} max={100} step="any" value={disc}
-          onChange={(e) => { setDisc(e.target.value); setRate(rateFrom(mrp, e.target.value)); }} />
-        <p className="hint">লিখলে বিক্রয় রেট নিজে বসবে</p>
-      </div>
-      <div className="field col-4">
-        <label htmlFor="sale_rate">বিক্রয় রেট ৳</label>
-        <input className="input" id="sale_rate" name="sale_rate" type="number" min={0} step="0.01" value={rate}
-          onChange={(e) => { setRate(e.target.value); setDisc(discFrom(mrp, e.target.value)); }} />
-        <p className="hint" style={over ? { color: "var(--danger)" } : undefined}>
-          {over ? "বিক্রয় রেট মুদ্রিত মূল্যের বেশি" : "লিখলে ছাড় % নিজে বসবে"}
-        </p>
-      </div>
+      {pair("retail")}
+      <div className="col-4 spacer-md" aria-hidden />
+      {pair("wholesale")}
     </>
   );
 }
