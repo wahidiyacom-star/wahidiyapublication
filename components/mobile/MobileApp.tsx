@@ -308,6 +308,7 @@ export function MobileApp() {
         {nav.tab === "payments" && (
           <PaymentsScreen
             api={api}
+            org={org}
             initialPartyId={nav.partyId}
             initialDir={nav.dir ?? "in"}
             initialDocId={nav.docId}

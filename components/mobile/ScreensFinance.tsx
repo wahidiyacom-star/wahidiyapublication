@@ -4,16 +4,19 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { PAY_METHODS, balanceLabel } from "@/lib/constants";
 import { date, isoDate, num, tk } from "@/lib/format";
-import type { ApiClient, DueItem, PartyDetail, PartyItem, PaymentItem } from "./api";
+import type { ApiClient, DueItem, OrgInfo, PartyDetail, PartyItem, PaymentItem } from "./api";
+import { ReceiptView } from "./ReceiptView";
 import { PartyPickerSheet, type NavTarget } from "./ScreensPrimary";
 
 export function PaymentsScreen({
   api,
+  org = null,
   initialPartyId,
   initialDir = "in",
   initialDocId,
 }: {
   api: ApiClient;
+  org?: OrgInfo | null;
   initialPartyId?: number;
   initialDir?: "in" | "out";
   initialDocId?: number;
@@ -107,19 +110,25 @@ export function PaymentsScreen({
     }
   };
 
+  const openReceipt = async (id: number) => {
+    setErr("");
+    try {
+      setReceipt(await api.get<PaymentItem>(`/payments/${id}`));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+
+  if (receipt) {
+    return (
+      <div className="stack" style={{ gap: 14 }}>
+        <ReceiptView r={receipt} org={org} onClose={() => setReceipt(null)} />
+      </div>
+    );
+  }
+
   return (
     <div className="stack" style={{ gap: 14 }}>
-      {receipt && (
-        <div className="alert alert-ok" style={{ marginBottom: 0 }}>
-          <Icon name="check" size={17} />
-          <div>
-            <div><b className="mono">{receipt.pay_no}</b> · {receipt.party_name} · <b>{tk(receipt.amount)}</b>{receipt.waiver > 0 ? ` (মওকুফ ${tk(receipt.waiver)})` : ""}</div>
-            {receipt.party_balance_now !== undefined && (
-              <div className="small">বর্তমান {balanceLabel(receipt.party_balance_now)}: <b>{tk(Math.abs(receipt.party_balance_now))}</b></div>
-            )}
-          </div>
-        </div>
-      )}
 
       {err && <div className="alert alert-error" style={{ marginBottom: 0 }}>{err}</div>}
 
@@ -231,7 +240,7 @@ export function PaymentsScreen({
         ) : (
           <div className="mob-rows">
             {recent.map((r) => (
-              <div key={r.id} className="mob-row" style={{ cursor: "default" }}>
+              <button key={r.id} type="button" className="mob-row" onClick={() => openReceipt(r.id)}>
                 <div className="mob-row-main">
                   <div className="mob-row-title">
                     {r.party}
@@ -241,11 +250,14 @@ export function PaymentsScreen({
                     {r.direction === "in" ? "আদায়" : "পরিশোধ"} · {r.method_label} · {date(r.pay_date)}
                   </div>
                 </div>
-                <div className="mob-row-end">
-                  <b style={{ color: r.direction === "in" ? "var(--ok)" : "var(--info)" }}>{tk(r.amount)}</b>
-                  {r.waiver > 0 && <div className="small muted">মওকুফ {tk(r.waiver)}</div>}
+                <div className="mob-row-end" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <div>
+                    <b style={{ color: r.direction === "in" ? "var(--ok)" : "var(--info)" }}>{tk(r.amount)}</b>
+                    {r.waiver > 0 && <div className="small muted">মওকুফ {tk(r.waiver)}</div>}
+                  </div>
+                  <Icon name="chevron" size={15} className="muted" />
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         )}

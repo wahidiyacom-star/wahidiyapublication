@@ -186,12 +186,23 @@ export type PaymentItem = {
   method_label: string;
   reference: string | null;
   note: string | null;
+  with_doc?: boolean;
   party_id: number;
   party?: string;
   party_name?: string;
+  party_phone?: string | null;
+  party_address?: string | null;
   document_id: number | null;
   doc_no: string | null;
+  doc_date?: string | null;
+  doc_total?: number | null;
+  doc_due_now?: number | null;
+  balance_before?: number;
+  balance_after?: number;
+  balance_now?: number;
   party_balance_now?: number;
+  created_by_name?: string | null;
+  created_at?: string;
 };
 
 export type DueItem = {
