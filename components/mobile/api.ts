@@ -147,9 +147,18 @@ export type DocumentDetail = {
     own: boolean;
   }[];
   charges: { label: string; amount: number; signed_amount: number; kind: string }[];
-  payments: { id: number; pay_no: string; pay_date: string; amount: number; waiver: number; method: string; method_label: string; direction: string; with_doc?: boolean }[];
-  /** চালানের পরে পার্টির সাধারণ আদায় (কোনো চালানে যুক্ত নয়) */
-  later_receipts?: { id: number; pay_no: string; pay_date: string; amount: number }[];
+  payments: {
+    id: number;
+    pay_no: string;
+    pay_date: string;
+    amount: number;
+    waiver: number;
+    method: string;
+    method_label: string;
+    direction: string;
+    with_doc?: boolean;
+  }[];
+  later_receipts?: { id?: number; pay_no: string; pay_date: string; amount: number }[];
   totals: {
     copies: number;
     gross: number;
@@ -158,11 +167,6 @@ export type DocumentDetail = {
     charges: number;
     payable: number;
     paid_here: number;
-    /** চালানের সাথে নেওয়া টাকা */
-    paid_with_doc?: number;
-    /** পরে এই চালানের জন্য নেওয়া আদায় (মওকুফসহ) */
-    paid_later?: number;
-    /** অন্য (সাধারণ) আদায় থেকে সমন্বয় */
     other_settled?: number;
     due: number | null;
     party_balance: number;
@@ -188,16 +192,6 @@ export type PaymentItem = {
   document_id: number | null;
   doc_no: string | null;
   party_balance_now?: number;
-  /** রসিদের পূর্ণ তথ্য (POST /payments ও GET /payments/{id}) */
-  party_phone?: string | null;
-  party_address?: string | null;
-  with_doc?: boolean;
-  doc_date?: string | null;
-  doc_total?: number | null;
-  doc_due_now?: number | null;
-  balance_before?: number;
-  balance_after?: number;
-  balance_now?: number;
 };
 
 export type DueItem = {

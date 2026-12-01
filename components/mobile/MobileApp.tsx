@@ -11,13 +11,19 @@ import { BooksScreen, DashboardScreen, PartiesScreen, type NavTarget } from "./S
 const TAB_TITLES: Record<NavTarget["tab"], string> = {
   home: "ড্যাশবোর্ড",
   books: "বই ও স্টক",
-  pos: "নতুন চালান",
-  parties: "পার্টি ও খতিয়ান",
+  pos: "নতুন বিক্রয় চালান",
+  parties: "পার্টি ও হিসাব",
   invoices: "চালান ও বিস্তারিত",
-  payments: "টাকা আদায় / পরিশোধ",
+  payments: "আদায় ও পরিশোধ",
   dues: "বকেয়া তালিকা",
-  reports: "রিপোর্ট ও স্টক",
+  reports: "রিপোর্ট ও বিশ্লেষণ",
 };
+
+const LOGIN_SPINES: [number, string][] = [
+  [64, "#8a1c2b"], [84, "#3d4a3f"], [54, "#c9a227"], [92, "#2f3e5c"], [72, "#6b2737"],
+  [96, "#d8c3a5"], [60, "#4f3b2f"], [86, "#a33b2a"], [68, "#26302c"], [90, "#8a1c2b"],
+  [76, "#5d6b74"], [58, "#e7dccb"], [88, "#402a32"], [62, "#b85c38"], [80, "#323b4a"],
+];
 
 function normalizeBaseUrl(raw: string): string {
   const v = raw.trim().replace(/\/+$/, "");
@@ -139,119 +145,141 @@ export function MobileApp() {
 
   if (!token || !user) {
     return (
-      <div className="mob-wrap" style={{ justifyContent: "center", padding: "24px 16px" }}>
-        <div className="card card-body stack" style={{ gap: 16 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div className="brand-mark has-logo" style={{ width: 46, height: 46, padding: 4 }}>
-              <img src="/app-logo.png" alt="আত-তুরাস ফাউন্ডেশন" />
+      <div className="mob-login">
+        <div className="card mob-login-card">
+          <div className="mob-login-hero">
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div className="brand-mark has-logo" style={{ width: 42, height: 42, padding: 4 }}>
+                <img src="/app-logo.png" alt="আত-তুরাস ফাউন্ডেশন" />
+              </div>
+              <div>
+                <b style={{ display: "block", fontSize: 16.5, color: "#fff", lineHeight: 1.25 }}>আত-তুরাস ফাউন্ডেশন</b>
+                <span style={{ fontSize: 12.5, color: "var(--side-mute)" }}>স্টক ও বিক্রয় ব্যবস্থাপনা</span>
+              </div>
             </div>
-            <div>
-              <h1 style={{ fontSize: 20, margin: 0 }}>আত-তুরাস ফাউন্ডেশন</h1>
-              <p className="small muted">মোবাইল স্টক ও POS অ্যাপ</p>
+            <p style={{ marginTop: 14, fontSize: 15.5, fontWeight: 600, color: "#fff", lineHeight: 1.35 }}>
+              প্রতিটি কপির হিসাব, এক জায়গায়।
+            </p>
+            <div className="mob-login-shelf" aria-hidden="true">
+              {LOGIN_SPINES.map(([h, c], i) => (
+                <i key={i} style={{ height: `${h}%`, background: c }} />
+              ))}
             </div>
           </div>
 
-          {loginErr && (
-            <div className="alert alert-error" role="alert">
-              <Icon name="alert" size={16} />
-              <span>{loginErr}</span>
-            </div>
-          )}
-
-          <form className="stack" style={{ gap: 14 }} onSubmit={submitLogin}>
-            <div className="field">
-              <label htmlFor="mob-email">ইমেইল</label>
-              <input
-                id="mob-email"
-                className="input"
-                type="email"
-                autoComplete="username"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@example.com"
-              />
-            </div>
-
-            <div className="field">
-              <label htmlFor="mob-pass">পাসওয়ার্ড</label>
-              <input
-                id="mob-pass"
-                className="input"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-              />
-            </div>
-
+          <div className="card-body stack" style={{ gap: 16 }}>
             <div>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                style={{ paddingInline: 4 }}
-                onClick={() => setShowServerCfg((v) => !v)}
-              >
-                <Icon name="settings" size={14} />
-                {showServerCfg ? "সার্ভার ঠিকানা লুকান" : "অন্য সার্ভার / ডোমেইন ঠিকানা"}
-              </button>
-              {showServerCfg && (
-                <div className="field" style={{ marginTop: 8 }}>
-                  <label htmlFor="mob-api">API Base URL</label>
-                  <input
-                    id="mob-api"
-                    className="input input-sm mono"
-                    value={baseInput}
-                    onChange={(e) => setBaseInput(e.target.value)}
-                    placeholder="https://your-app.vercel.app/api/v1"
-                  />
-                  <p className="hint">ডিফল্ট: /api/v1 (এই সার্ভার)। Vercel-এ থাকলে আপনার লাইভ API লিংক দিন।</p>
-                </div>
-              )}
+              <h1 style={{ fontSize: 21, margin: 0 }}>স্বাগতম</h1>
+              <p className="small muted" style={{ marginTop: 2 }}>আপনার অ্যাকাউন্টে লগইন করুন</p>
             </div>
 
-            <button type="submit" className="btn btn-primary btn-block" disabled={loginBusy}>
-              {loginBusy ? "যাচাই হচ্ছে..." : "লগইন করুন"}
-            </button>
-          </form>
+            {loginErr && (
+              <div className="alert alert-error" style={{ marginBottom: 0 }} role="alert">
+                <Icon name="alert" size={16} />
+                <span>{loginErr}</span>
+              </div>
+            )}
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, paddingTop: 4, borderTop: "1px solid var(--border)" }}>
-            <PWAInstallButton variant="inline" />
-            <a className="small muted" href="/login">ডেস্কটপ / ওয়েব লগইন →</a>
+            <form className="stack" style={{ gap: 14 }} onSubmit={submitLogin}>
+              <div className="field">
+                <label htmlFor="mob-email">ইমেইল</label>
+                <input
+                  id="mob-email"
+                  className="input"
+                  type="email"
+                  autoComplete="username"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@example.com"
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="mob-pass">পাসওয়ার্ড</label>
+                <input
+                  id="mob-pass"
+                  className="input"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  style={{ paddingInline: 4 }}
+                  onClick={() => setShowServerCfg((v) => !v)}
+                >
+                  <Icon name="settings" size={14} />
+                  {showServerCfg ? "সার্ভার ঠিকানা লুকান" : "অন্য সার্ভার / ডোমেইন ঠিকানা"}
+                </button>
+                {showServerCfg && (
+                  <div className="field" style={{ marginTop: 8 }}>
+                    <label htmlFor="mob-api">API Base URL</label>
+                    <input
+                      id="mob-api"
+                      className="input input-sm mono"
+                      value={baseInput}
+                      onChange={(e) => setBaseInput(e.target.value)}
+                      placeholder="https://your-app.vercel.app/api/v1"
+                    />
+                    <p className="hint">ডিফল্ট: /api/v1। অন্য লাইভ ডোমেইন থাকলে তার API ঠিকানা দিন।</p>
+                  </div>
+                )}
+              </div>
+
+              <button type="submit" className="btn btn-primary btn-block" style={{ minHeight: 44 }} disabled={loginBusy}>
+                {loginBusy ? "যাচাই হচ্ছে..." : "লগইন"}
+              </button>
+            </form>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+              <PWAInstallButton variant="inline" />
+              <a className="small link" href="/login">ওয়েব লগইন →</a>
+            </div>
           </div>
         </div>
       </div>
     );
   }
 
-  const pageTitle = nav.tab === "pos" && nav.type === "gift" ? "উপহার চালান" : TAB_TITLES[nav.tab];
-  const activeMore = nav.tab === "invoices" || nav.tab === "payments" || nav.tab === "dues" || nav.tab === "reports" || (nav.tab === "pos" && nav.type === "gift");
+  const pageTitle = nav.tab === "pos" && nav.type === "gift" ? "উপহার / সৌজন্য চালান" : TAB_TITLES[nav.tab];
+  const activeMore =
+    nav.tab === "invoices" ||
+    nav.tab === "payments" ||
+    nav.tab === "dues" ||
+    nav.tab === "reports" ||
+    (nav.tab === "pos" && nav.type === "gift");
 
   return (
     <div className="mob-wrap">
       <header className="mob-head no-print">
-        <div className="brand-mark has-logo" style={{ width: 34, height: 34, borderRadius: 8, padding: 3 }}>
-          <img src="/app-logo.png" alt="" />
+        <div className="brand-mark has-logo" style={{ width: 32, height: 32, borderRadius: 8, padding: 3 }}>
+          <img src="/app-logo.png" alt="আত-তুরাস ফাউন্ডেশন" />
         </div>
         <div className="title">
-          <b>{org?.name || "আত-তুরাস ফাউন্ডেশন"}</b>
-          <span>{pageTitle} · {user.name} ({user.role === "admin" ? "অ্যাডমিন" : "স্টাফ"})</span>
+          <b>{pageTitle}</b>
+          <span>{org?.name || "আত-তুরাস ফাউন্ডেশন"}</span>
         </div>
         <button
           type="button"
-          className="btn btn-sm"
-          style={{ background: "rgb(255 255 255 / 0.12)", color: "#fff", borderColor: "rgb(255 255 255 / 0.2)" }}
-          onClick={logout}
-          title="লগআউট"
+          className="mob-hit"
+          onClick={() => setMoreOpen(true)}
+          aria-label="মেনু ও প্রোফাইল"
+          title="মেনু ও প্রোফাইল"
         >
-          <Icon name="logout" size={15} />
+          <Icon name="menu" size={19} />
         </button>
       </header>
 
       <main className="mob-main">
-        {nav.tab === "home" && <DashboardScreen api={api} onNavigate={navigate} />}
+        {nav.tab === "home" && <DashboardScreen api={api} user={user} onNavigate={navigate} />}
         {nav.tab === "books" && <BooksScreen api={api} />}
         {nav.tab === "parties" && (
           <PartiesScreen api={api} meta={meta} initialPartyId={nav.partyId} onNavigate={navigate} />
@@ -278,13 +306,18 @@ export function MobileApp() {
           />
         )}
         {nav.tab === "payments" && (
-          <PaymentsScreen api={api} org={org} initialPartyId={nav.partyId} initialDir={nav.dir ?? "in"} initialDocId={nav.docId} />
+          <PaymentsScreen
+            api={api}
+            initialPartyId={nav.partyId}
+            initialDir={nav.dir ?? "in"}
+            initialDocId={nav.docId}
+          />
         )}
         {nav.tab === "dues" && <DuesScreen api={api} onNavigate={navigate} />}
         {nav.tab === "reports" && <ReportsScreen api={api} />}
       </main>
 
-      <nav className="mob-nav no-print" aria-label="মোবাইল নেভিগেশন">
+      <nav className="mob-nav no-print" aria-label="প্রধান নেভিগেশন">
         <button
           type="button"
           aria-current={nav.tab === "home" ? "page" : undefined}
@@ -322,50 +355,56 @@ export function MobileApp() {
           aria-current={moreOpen || activeMore ? "page" : undefined}
           onClick={() => setMoreOpen((v) => !v)}
         >
-          <Icon name="menu" size={19} />
+          <Icon name="layers" size={19} />
           <span>আরও</span>
         </button>
       </nav>
 
       {moreOpen && (
         <div className="mob-sheet no-print" onClick={() => setMoreOpen(false)}>
-          <div className="mob-sheet-box stack" style={{ gap: 10 }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-              <b>সব মেনু</b>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setMoreOpen(false)}>
-                <Icon name="x" size={16} />
+          <div className="mob-sheet-box stack" style={{ gap: 12 }} onClick={(e) => e.stopPropagation()}>
+            <div className="mob-handle" aria-hidden="true" />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <b style={{ fontSize: 16 }}>{user.name}</b>
+                <div className="small muted">
+                  {user.email} · {user.role === "admin" ? "অ্যাডমিন" : "স্টাফ"}
+                </div>
+              </div>
+              <button type="button" className="mob-hit" style={{ color: "var(--text)" }} onClick={() => setMoreOpen(false)} aria-label="বন্ধ করুন">
+                <Icon name="x" size={18} />
               </button>
             </div>
 
-            <div className="mob-actions">
-              <button type="button" className="mob-act" onClick={() => navigate({ tab: "pos", type: "gift" })}>
+            <div className="mob-menu-grid">
+              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "pos", type: "gift" })}>
                 <span className="ic"><Icon name="gift" size={18} /></span>
                 উপহার চালান
               </button>
-              <button type="button" className="mob-act" onClick={() => navigate({ tab: "invoices" })}>
+              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "invoices" })}>
                 <span className="ic"><Icon name="file" size={18} /></span>
                 সব চালান
               </button>
-              <button type="button" className="mob-act" onClick={() => navigate({ tab: "payments", dir: "in" })}>
+              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "payments", dir: "in" })}>
                 <span className="ic"><Icon name="wallet" size={18} /></span>
-                আদায় / পরিশোধ
+                আদায় ও পরিশোধ
               </button>
-              <button type="button" className="mob-act" onClick={() => navigate({ tab: "dues" })}>
+              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "dues" })}>
                 <span className="ic"><Icon name="receipt" size={18} /></span>
                 বকেয়া তালিকা
               </button>
-              <button type="button" className="mob-act" onClick={() => navigate({ tab: "reports" })}>
+              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "reports" })}>
                 <span className="ic"><Icon name="chart" size={18} /></span>
                 রিপোর্ট ও স্টক
               </button>
-              <a className="mob-act" href="/">
+              <a className="mob-menu-tile" href="/">
                 <span className="ic"><Icon name="arrow" size={18} /></span>
-                ওয়েব অ্যাপ
+                ওয়েব ভার্সন
               </a>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-              <span className="small muted mono">{baseUrl}</span>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+              <PWAInstallButton variant="inline" />
               <button type="button" className="btn btn-sm btn-danger" onClick={logout}>
                 <Icon name="logout" size={15} />লগআউট
               </button>

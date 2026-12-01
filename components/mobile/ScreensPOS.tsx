@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { DOC_TYPES, PAY_METHODS, balanceLabel } from "@/lib/constants";
+import { DOC_TYPES, PAY_METHODS, balanceLabel, isDocType } from "@/lib/constants";
 import { date, isoDate, num, price, tk } from "@/lib/format";
 import type {
   ApiClient,
@@ -15,7 +15,7 @@ import type {
   PartyItem,
   PricingLine,
 } from "./api";
-import type { NavTarget } from "./ScreensPrimary";
+import { PartyPickerSheet, type NavTarget } from "./ScreensPrimary";
 
 type CartLine = {
   book_id: number;
@@ -51,6 +51,7 @@ export function POSScreen({
   const [parties, setParties] = useState<PartyItem[]>([]);
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [partyId, setPartyId] = useState<number>(initialPartyId ?? 0);
+  const [partySheetOpen, setPartySheetOpen] = useState(false);
   const [locationId, setLocationId] = useState<number>(0);
   const [docDate, setDocDate] = useState(isoDate());
   const [reference, setReference] = useState("");
@@ -100,7 +101,7 @@ export function POSScreen({
         const res = await api.get<BookItem[]>(`/books?${qs.toString()}`);
         if (live) setBookResults(res.slice(0, 12));
       } catch {
-        // ignore search transient error
+        // ignore transient search error
       }
     }, 180);
     return () => {
@@ -155,6 +156,7 @@ export function POSScreen({
       setLines((prev) =>
         prev.map((l) => (l.book_id === b.id ? { ...l, qty: String((Number(l.qty) || 0) + 1) } : l)),
       );
+      setBookQuery("");
       return;
     }
     try {
@@ -185,6 +187,16 @@ export function POSScreen({
     setLines((prev) => prev.map((l) => (l.book_id === bookId ? { ...l, ...patch } : l)));
   };
 
+  const stepQty = (bookId: number, delta: number) => {
+    setLines((prev) =>
+      prev.map((l) => {
+        if (l.book_id !== bookId) return l;
+        const next = Math.max(1, (Math.trunc(Number(l.qty)) || 1) + delta);
+        return { ...l, qty: String(next) };
+      }),
+    );
+  };
+
   const removeLine = (bookId: number) => {
     setLines((prev) => prev.filter((l) => l.book_id !== bookId));
   };
@@ -197,6 +209,8 @@ export function POSScreen({
   };
 
   const isGift = docType === "gift";
+  const selectedParty = parties.find((p) => p.id === partyId) ?? null;
+  const totalCopies = lines.reduce((a, l) => a + Math.max(0, Math.trunc(Number(l.qty) || 0)), 0);
   const lineSum = lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.sale_price) || 0), 0);
   const chargeSum = charges.reduce(
     (a, c) => a + (Number(c.amount) || 0) * (c.kind === "discount" ? -1 : 1),
@@ -206,6 +220,10 @@ export function POSScreen({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isGift && !partyId) {
+      setErr("অনুগ্রহ করে পার্টি / ক্রেতা বেছে নিন।");
+      return;
+    }
     setErr("");
     setSubmitting(true);
     try {
@@ -247,7 +265,7 @@ export function POSScreen({
   };
 
   return (
-    <form className="stack" style={{ gap: 12 }} onSubmit={submit}>
+    <form className="stack" style={{ gap: 14 }} onSubmit={submit}>
       <div className="seg">
         <label>
           <input type="radio" name="docType" checked={docType === "dispatch"} onChange={() => handleTypeChange("dispatch")} />
@@ -260,234 +278,301 @@ export function POSScreen({
       </div>
 
       {err && (
-        <div className="alert alert-error" role="alert">
+        <div className="alert alert-error" style={{ marginBottom: 0 }} role="alert">
           <Icon name="alert" size={16} />
           <span>{err}</span>
         </div>
       )}
 
-      <section className="card card-body stack" style={{ gap: 12 }}>
-        <div className="field">
-          <label>{isGift ? "প্রাপক (ঐচ্ছিক)" : "পার্টি / ক্রেতা *"}</label>
-          <select className="select" value={partyId} onChange={(e) => handlePartyChange(Number(e.target.value))} required={!isGift}>
-            <option value={0}>{isGift ? "— নির্দিষ্ট নয় —" : "পার্টি বেছে নিন"}</option>
-            {parties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}{p.phone ? ` (${p.phone})` : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <div className="field">
-            <label>লোকেশন *</label>
-            <select className="select" value={locationId} onChange={(e) => setLocationId(Number(e.target.value))} required>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>{l.name}</option>
-              ))}
-            </select>
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>{isGift ? "প্রাপক ও লোকেশন" : "ক্রেতা ও লোকেশন"}</h2>
+            <p>পার্টি বদলালে বইয়ের দর স্বয়ংক্রিয়ভাবে ঠিক হয়</p>
           </div>
+        </div>
+        <div className="card-body stack" style={{ gap: 12 }}>
           <div className="field">
-            <label>তারিখ</label>
-            <input className="input" type="date" value={docDate} onChange={(e) => setDocDate(e.target.value)} />
+            <label>{isGift ? "প্রাপক (ঐচ্ছিক)" : "পার্টি / ক্রেতা"} {!isGift && <span className="req">*</span>}</label>
+            <button type="button" className="mob-picker-btn" onClick={() => setPartySheetOpen(true)}>
+              <div style={{ minWidth: 0 }}>
+                {selectedParty ? (
+                  <>
+                    <div style={{ fontWeight: 600 }}>{selectedParty.name}</div>
+                    <div className="small muted">
+                      {selectedParty.phone ? `${selectedParty.phone} · ` : ""}
+                      {Math.abs(selectedParty.balance) > 0.004
+                        ? `${balanceLabel(selectedParty.balance)} ${tk(Math.abs(selectedParty.balance))}`
+                        : "হিসাব সমান"}
+                    </div>
+                  </>
+                ) : (
+                  <span className="muted">{isGift ? "নির্দিষ্ট নয় — ট্যাপ করে বাছাই করুন" : "নাম বা মোবাইল দিয়ে পার্টি খুঁজুন"}</span>
+                )}
+              </div>
+              <Icon name="search" size={16} className="muted" />
+            </button>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div className="field">
+              <label>লোকেশন <span className="req">*</span></label>
+              <select className="select" value={locationId} onChange={(e) => setLocationId(Number(e.target.value))} required>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>তারিখ</label>
+              <input className="input" type="date" value={docDate} onChange={(e) => setDocDate(e.target.value)} />
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="card card-body stack" style={{ gap: 10 }}>
-        <label style={{ fontWeight: 600, fontSize: 13.5 }}>বই যোগ করুন</label>
-        <div className="input-icon">
-          <Icon name="search" size={16} />
-          <input
-            className="input"
-            value={bookQuery}
-            onChange={(e) => setBookQuery(e.target.value)}
-            placeholder="বইয়ের নাম, লেখক বা ISBN লিখুন"
-          />
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>বইয়ের তালিকা</h2>
+            <p>{lines.length > 0 ? `${num(lines.length)}টি টাইটেল · ${num(totalCopies)} কপি` : "নাম, লেখক বা ISBN লিখে বই যোগ করুন"}</p>
+          </div>
         </div>
-        {bookQuery.trim() && (
-          <div className="mob-list" style={{ maxHeight: 220, overflowY: "auto" }}>
-            {bookResults.length === 0 ? (
-              <div className="small muted">কোনো বই মেলেনি</div>
-            ) : (
-              bookResults.map((b) => (
-                <button key={b.id} type="button" className="mob-item" onClick={() => addBook(b)}>
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{b.title}</div>
-                    <div className="small muted">{b.author} · MRP {price(b.mrp)}</div>
-                  </div>
-                  <div className="small" style={{ color: b.stock <= 0 ? "var(--danger)" : "var(--ok)", fontWeight: 600 }}>
-                    মজুদ {num(b.stock)}
-                  </div>
-                </button>
-              ))
+        <div className="card-body stack" style={{ gap: 10 }}>
+          <div className="combo">
+            <div className="input-icon">
+              <Icon name="search" size={16} />
+              <input
+                className="input"
+                value={bookQuery}
+                onChange={(e) => setBookQuery(e.target.value)}
+                placeholder="বইয়ের নাম, লেখক বা ISBN লিখুন"
+              />
+            </div>
+            {bookQuery.trim() && (
+              <ul className="combo-list" style={{ position: "static", marginTop: 6, maxHeight: 240 }}>
+                {bookResults.length === 0 ? (
+                  <li className="small muted" style={{ cursor: "default" }}>কোনো বই মেলেনি</li>
+                ) : (
+                  bookResults.map((b) => (
+                    <li key={b.id} onClick={() => addBook(b)}>
+                      <div>
+                        <div className="t">{b.title}</div>
+                        <div className="m">{b.author} · MRP {price(b.mrp)}</div>
+                      </div>
+                      <div className="num small" style={{ color: b.stock <= 0 ? "var(--danger)" : "var(--ok)", fontWeight: 700 }}>
+                        মজুদ {num(b.stock)}
+                      </div>
+                    </li>
+                  ))
+                )}
+              </ul>
             )}
           </div>
-        )}
+        </div>
 
         {lines.length > 0 && (
-          <div className="stack" style={{ gap: 10, marginTop: 6 }}>
-            {lines.map((l) => (
-              <div key={l.book_id} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 10, background: "var(--surface-2)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{l.title}</div>
-                    <div className="small muted">
-                      মজুদ: {num(l.stock)} · MRP {price(l.unit_price)}
-                      {l.own && <span className="badge tone-move" style={{ marginLeft: 6 }}>উৎপাদকের নিজস্ব বই</span>}
+          <div className="mob-rows" style={{ borderTop: "1px solid var(--border)" }}>
+            {lines.map((l) => {
+              const rowTotal = Math.round((Number(l.qty) || 0) * (Number(l.sale_price) || 0) * 100) / 100;
+              return (
+                <div key={l.book_id} style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600 }}>{l.title}</div>
+                      <div className="small muted">
+                        মজুদ: <b style={{ color: l.stock <= 0 ? "var(--danger)" : undefined }}>{num(l.stock)}</b> · MRP {price(l.unit_price)}
+                        {l.own ? " · উৎপাদকের নিজস্ব বই" : ""}
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      className="mob-hit"
+                      style={{ minWidth: 36, minHeight: 36, color: "var(--text-3)" }}
+                      onClick={() => removeLine(l.book_id)}
+                      aria-label="বই বাদ দিন"
+                    >
+                      <Icon name="x" size={16} />
+                    </button>
                   </div>
-                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => removeLine(l.book_id)}>
-                    <Icon name="x" size={15} />
-                  </button>
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: isGift || l.own ? "1fr" : "1fr 1fr 1fr", gap: 8, marginTop: 8 }}>
-                  <div className="field">
-                    <label>সংখ্যা</label>
-                    <input
-                      className="input input-sm num"
-                      type="number"
-                      min={1}
-                      value={l.qty}
-                      onChange={(e) => updateLine(l.book_id, { qty: e.target.value })}
-                    />
+
+                  <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+                    <div>
+                      <div className="small muted" style={{ marginBottom: 4 }}>সংখ্যা</div>
+                      <div className="mob-stepper">
+                        <button type="button" onClick={() => stepQty(l.book_id, -1)} aria-label="কমান">−</button>
+                        <input
+                          type="number"
+                          min={1}
+                          value={l.qty}
+                          onChange={(e) => updateLine(l.book_id, { qty: e.target.value })}
+                          aria-label="কপি সংখ্যা"
+                        />
+                        <button type="button" onClick={() => stepQty(l.book_id, 1)} aria-label="বাড়ান">+</button>
+                      </div>
+                    </div>
+
+                    {!isGift && !l.own && (
+                      <div style={{ display: "grid", gridTemplateColumns: "82px 96px", gap: 8 }}>
+                        <div className="field">
+                          <label className="small" style={{ marginBottom: 3 }}>ছাড় %</label>
+                          <input
+                            className="input input-sm num"
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.01"
+                            value={l.discount_pct}
+                            onChange={(e) => {
+                              const d = e.target.value;
+                              const sale = Math.round(l.unit_price * (1 - (Number(d) || 0) / 100) * 100) / 100;
+                              updateLine(l.book_id, { discount_pct: d, sale_price: String(sale), editedField: "disc" });
+                            }}
+                          />
+                        </div>
+                        <div className="field">
+                          <label className="small" style={{ marginBottom: 3 }}>দর ৳</label>
+                          <input
+                            className="input input-sm num"
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={l.sale_price}
+                            onChange={(e) => {
+                              const sv = e.target.value;
+                              const disc = l.unit_price > 0
+                                ? Math.round(Math.min(100, Math.max(0, (1 - (Number(sv) || 0) / l.unit_price) * 100)) * 100) / 100
+                                : 0;
+                              updateLine(l.book_id, { sale_price: sv, discount_pct: String(disc), editedField: "sale" });
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {!isGift && !l.own && (
+                      <div style={{ marginLeft: "auto", textAlign: "right" }}>
+                        <div className="small muted">মোট</div>
+                        <b style={{ fontSize: 15, fontVariantNumeric: "tabular-nums" }}>{price(rowTotal)}</b>
+                      </div>
+                    )}
                   </div>
-                  {!isGift && !l.own && (
-                    <>
-                      <div className="field">
-                        <label>ছাড় %</label>
-                        <input
-                          className="input input-sm num"
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.01"
-                          value={l.discount_pct}
-                          onChange={(e) => {
-                            const d = e.target.value;
-                            const sale = Math.round(l.unit_price * (1 - (Number(d) || 0) / 100) * 100) / 100;
-                            updateLine(l.book_id, { discount_pct: d, sale_price: String(sale), editedField: "disc" });
-                          }}
-                        />
-                      </div>
-                      <div className="field">
-                        <label>বিক্রয় দর</label>
-                        <input
-                          className="input input-sm num"
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={l.sale_price}
-                          onChange={(e) => {
-                            const sv = e.target.value;
-                            const disc = l.unit_price > 0
-                              ? Math.round(Math.min(100, Math.max(0, (1 - (Number(sv) || 0) / l.unit_price) * 100)) * 100) / 100
-                              : 0;
-                            updateLine(l.book_id, { sale_price: sv, discount_pct: String(disc), editedField: "sale" });
-                          }}
-                        />
-                      </div>
-                    </>
-                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
 
       {!isGift && (
-        <section className="card card-body stack" style={{ gap: 10 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <b className="small">চার্জ / বিশেষ ছাড়</b>
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>চার্জ, হিসাব ও পরিশোধ</h2>
+              <p>কুরিয়ার, বিশেষ ছাড় ও নগদ জমা</p>
+            </div>
             <div className="actions">
               <button type="button" className="btn btn-sm" onClick={() => addCharge("charge")}>+ চার্জ</button>
               <button type="button" className="btn btn-sm" onClick={() => addCharge("discount")}>− ছাড়</button>
             </div>
           </div>
-          {charges.map((c) => (
-            <div key={c.key} style={{ display: "grid", gridTemplateColumns: "1fr 100px auto", gap: 6, alignItems: "center" }}>
-              <input
-                className="input input-sm"
-                value={c.label}
-                onChange={(e) => setCharges((cs) => cs.map((x) => (x.key === c.key ? { ...x, label: e.target.value } : x)))}
-                placeholder={c.kind === "discount" ? "ছাড়ের নাম" : "চার্জের নাম"}
-              />
-              <input
-                className="input input-sm num"
-                type="number"
-                min={0}
-                step="0.01"
-                value={c.amount}
-                onChange={(e) => setCharges((cs) => cs.map((x) => (x.key === c.key ? { ...x, amount: e.target.value } : x)))}
-                placeholder="৳"
-              />
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCharges((cs) => cs.filter((x) => x.key !== c.key))}>
-                <Icon name="x" size={14} />
-              </button>
-            </div>
-          ))}
-
-          <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 17 }}>
-              <span>সম্ভাব্য মোট</span>
-              <span>{tk(previewPayable)}</span>
-            </div>
-          </div>
-
-          <div className="seg">
-            <label>
-              <input type="radio" name="payMode" checked={payMode === "credit"} onChange={() => setPayMode("credit")} />
-              <span>বাকি</span>
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="payMode"
-                checked={payMode === "partial"}
-                onChange={() => {
-                  setPayMode("partial");
-                  if (!payAmount && previewPayable > 0) setPayAmount(String(previewPayable));
-                }}
-              />
-              <span>নগদ / আংশিক</span>
-            </label>
-          </div>
-
-          {payMode === "partial" && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <div className="field">
-                <label>জমা টাকা (৳)</label>
-                <input className="input num" type="number" min={0} step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+          <div className="card-body stack" style={{ gap: 12 }}>
+            {charges.map((c) => (
+              <div key={c.key} style={{ display: "grid", gridTemplateColumns: "1fr 100px auto", gap: 6, alignItems: "center" }}>
+                <input
+                  className="input input-sm"
+                  value={c.label}
+                  onChange={(e) => setCharges((cs) => cs.map((x) => (x.key === c.key ? { ...x, label: e.target.value } : x)))}
+                  placeholder={c.kind === "discount" ? "ছাড়ের নাম" : "চার্জের নাম"}
+                />
+                <input
+                  className="input input-sm num"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={c.amount}
+                  onChange={(e) => setCharges((cs) => cs.map((x) => (x.key === c.key ? { ...x, amount: e.target.value } : x)))}
+                  placeholder="৳"
+                />
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCharges((cs) => cs.filter((x) => x.key !== c.key))}>
+                  <Icon name="x" size={14} />
+                </button>
               </div>
-              <div className="field">
-                <label>মাধ্যম</label>
-                <select className="select" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
-                  {Object.entries(PAY_METHODS).map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>
-                  ))}
-                </select>
-              </div>
+            ))}
+
+            <div className="totals">
+              <div><span className="muted">বইয়ের মোট ({num(totalCopies)} কপি)</span><span className="num">{tk(lineSum)}</span></div>
+              {chargeSum !== 0 && (
+                <div><span className="muted">চার্জ / ছাড়</span><span className="num">{chargeSum < 0 ? "−" : "+"}{tk(Math.abs(chargeSum))}</span></div>
+              )}
+              <div className="grand"><span>প্রদেয় মোট</span><span className="num">{tk(previewPayable)}</span></div>
             </div>
-          )}
+
+            <div className="seg">
+              <label>
+                <input type="radio" name="payMode" checked={payMode === "credit"} onChange={() => setPayMode("credit")} />
+                <span>বাকি (হিসাবে)</span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="payMode"
+                  checked={payMode === "partial"}
+                  onChange={() => {
+                    setPayMode("partial");
+                    if (!payAmount && previewPayable > 0) setPayAmount(String(previewPayable));
+                  }}
+                />
+                <span>নগদ / আংশিক</span>
+              </label>
+            </div>
+
+            {payMode === "partial" && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <div className="field">
+                  <label>জমা টাকা (৳)</label>
+                  <input className="input num" type="number" min={0} step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>মাধ্যম</label>
+                  <select className="select" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                    {Object.entries(PAY_METHODS).map(([k, v]) => (
+                      <option key={k} value={k}>{v}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
       )}
 
       <section className="card card-body stack" style={{ gap: 10 }}>
-        <div className="field">
-          <label>রেফারেন্স</label>
-          <input className="input" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="অর্ডার নং" />
-        </div>
-        <div className="field">
-          <label>নোট</label>
-          <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <div className="field">
+            <label>রেফারেন্স</label>
+            <input className="input" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="অর্ডার নং" />
+          </div>
+          <div className="field">
+            <label>নোট</label>
+            <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="ঐচ্ছিক মন্তব্য" />
+          </div>
         </div>
       </section>
 
-      <button type="submit" className="btn btn-primary btn-block" disabled={submitting || lines.length === 0}>
-        {submitting ? "সেভ হচ্ছে..." : isGift ? "উপহার চালান সেভ করুন" : "বিক্রয় চালান সেভ করুন"}
+      <button type="submit" className="btn btn-primary btn-block" style={{ minHeight: 48, fontSize: 15.5 }} disabled={submitting || lines.length === 0}>
+        {submitting ? "সেভ হচ্ছে..." : isGift ? `উপহার চালান সেভ করুন (${num(totalCopies)} কপি)` : `বিক্রয় চালান সেভ করুন · ${tk(previewPayable)}`}
       </button>
+
+      {partySheetOpen && (
+        <PartyPickerSheet
+          parties={parties}
+          selectedId={partyId}
+          optionalLabel={isGift ? "নির্দিষ্ট নয় (প্রাপক ছাড়াই)" : undefined}
+          onSelect={(p) => handlePartyChange(p ? p.id : 0)}
+          onClose={() => setPartySheetOpen(false)}
+        />
+      )}
     </form>
   );
 }
@@ -617,43 +702,57 @@ export function InvoicesScreen({
     const waPhone = detail.party_phone ? detail.party_phone.replace(/[^0-9]/g, "") : "";
     const waNum = waPhone.startsWith("01") ? `88${waPhone}` : waPhone;
     const waHref = `https://wa.me/${waNum}?text=${encodeURIComponent(shareText(detail))}`;
+    const contact = [org?.phone && `ফোন: ${org.phone}`, org?.email].filter(Boolean).join(" · ");
 
     return (
-      <div className="stack" style={{ gap: 12 }}>
-        <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+      <div className="stack" style={{ gap: 14 }}>
+        <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-sm" onClick={() => setDetail(null)}>
-            <Icon name="back" size={15} />চালান তালিকা
+            <Icon name="back" size={15} />সব চালান
           </button>
           <div className="actions">
             <button type="button" className="btn btn-sm" onClick={() => doShare(detail)}>শেয়ার / কপি</button>
             <a className="btn btn-sm btn-wa" href={waHref} target="_blank" rel="noreferrer">WhatsApp</a>
-            <button type="button" className="btn btn-sm" onClick={() => window.print()}>প্রিন্ট</button>
+            <button type="button" className="btn btn-sm" onClick={() => window.print()}><Icon name="printer" size={14} />প্রিন্ট</button>
           </div>
         </div>
-        {shareMsg && <div className="alert alert-ok">{shareMsg}</div>}
-        {err && <div className="alert alert-error">{err}</div>}
+        {shareMsg && <div className="alert alert-ok" style={{ marginBottom: 0 }}>{shareMsg}</div>}
+        {err && <div className="alert alert-error" style={{ marginBottom: 0 }}>{err}</div>}
 
-        <article className="card card-body stack" style={{ gap: 12 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 17 }}>{org?.name || "আত-তুরাস ফাউন্ডেশন"}</div>
-              <div className="small muted">{detail.type_label} · {date(detail.doc_date)}</div>
+        <article className="card invoice" style={{ padding: 18 }}>
+          <header className="invoice-head" style={{ marginBottom: 14, paddingBottom: 14 }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+              <img className="invoice-logo" style={{ width: 46, height: 46 }} src="/app-logo.png" alt="" />
+              <div>
+                <div className="pub" style={{ fontSize: 18 }}>{org?.name || "আত-তুরাস ফাউন্ডেশন"}</div>
+                {org?.address && <div className="small muted">{org.address}</div>}
+                {contact && <div className="small muted">{contact}</div>}
+              </div>
             </div>
-            <div style={{ textAlign: "right" }}>
-              <div className="mono" style={{ fontWeight: 700 }}>{detail.doc_no}</div>
-              {detail.status === "void" && <span className="badge tone-danger">বাতিল</span>}
+            <div className="doc-title">
+              <b style={{ fontSize: 16 }}>{detail.type_label}</b>
+              <div className="mono">{detail.doc_no}</div>
+              <div className="small muted">তারিখ: {date(detail.doc_date)}</div>
+              {detail.status === "void" && <div className="void-stamp" style={{ marginTop: 6 }}>বাতিল</div>}
             </div>
-          </div>
+          </header>
 
           {detail.status === "void" && detail.void_reason && (
-            <div className="alert alert-error" style={{ marginBottom: 0 }}>বাতিলের কারণ: {detail.void_reason}</div>
+            <div className="alert alert-error">বাতিলের কারণ: {detail.void_reason}</div>
           )}
 
-          <div style={{ fontSize: 14, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-            {detail.party_name && <div>পার্টি: <b>{detail.party_name}</b> {detail.party_phone ? `(${detail.party_phone})` : ""}</div>}
-            {detail.from_location && <div className="small muted">থেকে: {detail.from_location}</div>}
-            {detail.to_location && <div className="small muted">যেখানে: {detail.to_location}</div>}
-            {detail.reference && <div className="small muted">রেফারেন্স: {detail.reference}</div>}
+          <div className="invoice-parties" style={{ marginBottom: 14, gap: 10 }}>
+            {detail.party_name && (
+              <div>
+                <div className="label">পার্টি</div>
+                <div style={{ fontWeight: 600 }}>{detail.party_name}</div>
+                {detail.party_phone && <div className="small muted">{detail.party_phone}</div>}
+                {detail.party_address && <div className="small muted">{detail.party_address}</div>}
+              </div>
+            )}
+            {detail.from_location && <div><div className="label">থেকে</div><div style={{ fontWeight: 600 }}>{detail.from_location}</div></div>}
+            {detail.to_location && <div><div className="label">যেখানে</div><div style={{ fontWeight: 600 }}>{detail.to_location}</div></div>}
+            {detail.reference && <div><div className="label">রেফারেন্স</div><div className="mono">{detail.reference}</div></div>}
           </div>
 
           <div className="table-wrap">
@@ -663,8 +762,8 @@ export function InvoicesScreen({
                 {detail.lines.map((l, i) => (
                   <tr key={i}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{l.title}</div>
-                      <div className="small muted">MRP {price(l.unit_price)}{l.discount_pct ? ` · ${l.discount_pct}% ছাড়` : ""}</div>
+                      <div className="title">{l.title}</div>
+                      <div className="meta">MRP {price(l.unit_price)}{l.discount_pct ? ` · ${l.discount_pct}% ছাড়` : ""}{l.own ? " · নিজস্ব বই" : ""}</div>
                     </td>
                     <td className="num">{num(l.qty)}</td>
                     <td className="num">{price(l.sale_price)}</td>
@@ -672,6 +771,14 @@ export function InvoicesScreen({
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td>মোট</td>
+                  <td className="num">{num(detail.totals.copies)}</td>
+                  <td />
+                  <td className="num">{price(detail.totals.net)}</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
 
@@ -690,7 +797,11 @@ export function InvoicesScreen({
             ))}
             {detail.type !== "return" && detail.payments.filter((p) => p.with_doc === false).map((p) => (
               <div key={p.id}>
-                <span>{detail.type === "dispatch" ? "আদায়" : "পরিশোধ"} <span className="mono small">{p.pay_no}</span> <span className="small muted">· {date(p.pay_date)}</span></span>
+                <span>
+                  {detail.type === "dispatch" ? "আদায়" : "পরিশোধ"}{" "}
+                  <span className="mono small">{p.pay_no}</span>{" "}
+                  <span className="small muted">· {date(p.pay_date)}</span>
+                </span>
                 <span>−{price(p.amount + p.waiver)}</span>
               </div>
             ))}
@@ -708,7 +819,7 @@ export function InvoicesScreen({
               </div>
             )}
             {detail.totals.due !== null && (
-              <div><span>এই চালানে বাকি</span><b>{price(detail.totals.due)}</b></div>
+              <div style={{ fontWeight: 700 }}><span>এই চালানে বাকি</span><span>{price(detail.totals.due)}</span></div>
             )}
             {detail.party_id && Math.abs(detail.totals.party_balance) > 0.004 && (
               <div className="small muted">
@@ -724,29 +835,45 @@ export function InvoicesScreen({
             )}
           </div>
 
-          {detail.party_id && detail.totals.due && detail.totals.due > 0 && (
-            <button
-              type="button"
-              className="btn btn-primary btn-block no-print"
-              onClick={() => onNavigate({ tab: "payments", partyId: detail.party_id ?? undefined, dir: detail.type === "receive" ? "out" : "in", docId: detail.id })}
-            >
-              {detail.type === "receive" ? "এই চালানের বাকি পরিশোধ করুন" : "এই চালানের বাকি আদায় করুন"}
-            </button>
-          )}
+          {detail.note && <p className="small" style={{ marginTop: 14 }}><span className="muted">নোট: </span>{detail.note}</p>}
+          {org?.invoice_note && <div className="invoice-foot">{org.invoice_note}</div>}
         </article>
 
+        {detail.party_id && detail.totals.due && detail.totals.due > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary btn-block no-print"
+            style={{ minHeight: 44 }}
+            onClick={() =>
+              onNavigate({
+                tab: "payments",
+                partyId: detail.party_id ?? undefined,
+                dir: detail.type === "receive" ? "out" : "in",
+                docId: detail.id,
+              })
+            }
+          >
+            <Icon name="wallet" size={16} />
+            {detail.type === "receive" ? "এই চালানের বাকি পরিশোধ করুন" : "এই চালানের বাকি আদায় করুন"}
+          </button>
+        )}
+
         {user.role === "admin" && (
-          <div className="card card-body actions no-print">
-            {detail.status !== "void" && (
-              <button type="button" className="btn btn-sm" onClick={() => setAdminAction("void")}>চালান বাতিল</button>
-            )}
-            <button type="button" className="btn btn-sm btn-danger" onClick={() => setAdminAction("delete")}>স্থায়ীভাবে মুছুন</button>
+          <div className="card card-body actions no-print" style={{ justifyContent: "space-between" }}>
+            <span className="small muted">অ্যাডমিন নিয়ন্ত্রণ</span>
+            <div className="actions">
+              {detail.status !== "void" && (
+                <button type="button" className="btn btn-sm" onClick={() => setAdminAction("void")}>চালান বাতিল</button>
+              )}
+              <button type="button" className="btn btn-sm btn-danger" onClick={() => setAdminAction("delete")}>স্থায়ীভাবে মুছুন</button>
+            </div>
           </div>
         )}
 
         {adminAction && (
           <div className="mob-sheet" onClick={() => setAdminAction(null)}>
             <form className="mob-sheet-box stack" style={{ gap: 12 }} onClick={(e) => e.stopPropagation()} onSubmit={runAdminAction}>
+              <div className="mob-handle" aria-hidden="true" />
               <h3>{adminAction === "void" ? "চালান বাতিল করুন" : "চালান স্থায়ীভাবে মুছবেন?"}</h3>
               <div className="field">
                 <label>কারণ *</label>
@@ -764,46 +891,69 @@ export function InvoicesScreen({
   }
 
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <div className="card card-body stack" style={{ gap: 10 }}>
-        <div className="input-icon">
-          <Icon name="search" size={16} />
-          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="চালান নং, পার্টি বা রেফারেন্স" />
+    <div className="stack" style={{ gap: 14 }}>
+      <div className="mob-hero">
+        <div>
+          <h1>চালান ও লেনদেন</h1>
+          <p>{num(items.length)}টি চালান</p>
         </div>
-        <select className="select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-          <option value="">সব ধরনের চালান</option>
-          {Object.entries(DOC_TYPES).map(([k, v]) => (
-            <option key={k} value={k}>{v.label}</option>
-          ))}
-        </select>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => onNavigate({ tab: "pos", type: "dispatch" })}>
+          <Icon name="plus" size={15} />নতুন চালান
+        </button>
       </div>
 
-      {err && <div className="alert alert-error">{err}</div>}
+      {err && <div className="alert alert-error" style={{ marginBottom: 0 }}>{err}</div>}
 
-      {loading ? (
-        <div className="card card-body muted">লোড হচ্ছে...</div>
-      ) : items.length === 0 ? (
-        <div className="card card-body muted">কোনো চালান পাওয়া যায়নি।</div>
-      ) : (
-        <div className="mob-list">
-          {items.map((d) => (
-            <button key={d.id} type="button" className="mob-item" onClick={() => openDoc(d.id)}>
-              <div>
-                <div className="mono" style={{ fontWeight: 700 }}>
-                  {d.doc_no}
-                  {d.status === "void" && <span className="badge tone-danger" style={{ marginLeft: 6 }}>বাতিল</span>}
-                </div>
-                <div className="small">{d.party ?? "—"}</div>
-                <div className="small muted">{date(d.doc_date)} · {num(d.copies)} কপি</div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <b>{d.amount ? tk(d.amount) : "—"}</b>
-                {d.due !== null && d.due > 0 && <div className="small" style={{ color: "var(--danger)" }}>বাকি {tk(d.due)}</div>}
-              </div>
-            </button>
-          ))}
+      <section className="card">
+        <div className="toolbar">
+          <div className="grow input-icon">
+            <Icon name="search" size={16} />
+            <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="চালান নং, পার্টি বা রেফারেন্স" />
+          </div>
+          <select className="select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} style={{ flex: "1 1 170px" }}>
+            <option value="">সব ধরনের চালান</option>
+            {Object.entries(DOC_TYPES).map(([k, v]) => (
+              <option key={k} value={k}>{v.label}</option>
+            ))}
+          </select>
         </div>
-      )}
+
+        {loading ? (
+          <div className="card-body muted">লোড হচ্ছে...</div>
+        ) : items.length === 0 ? (
+          <div className="empty">
+            <div className="ic"><Icon name="file" size={20} /></div>
+            <b>কোনো চালান পাওয়া যায়নি</b>
+          </div>
+        ) : (
+          <div className="mob-rows">
+            {items.map((d) => {
+              const dt = isDocType(d.type) ? DOC_TYPES[d.type].short : d.type;
+              return (
+                <button key={d.id} type="button" className="mob-row" onClick={() => openDoc(d.id)}>
+                  <div className="mob-row-main">
+                    <div className="mob-row-title">
+                      <span className="mono">{d.doc_no}</span>
+                      <span className="muted" style={{ fontWeight: 400 }}> · {dt}</span>
+                      {d.status === "void" && <span style={{ color: "var(--danger)", marginLeft: 6, fontSize: 12 }}>বাতিল</span>}
+                    </div>
+                    <div className="mob-row-meta">
+                      {d.party ?? "—"} · {date(d.doc_date)} · {num(d.copies)} কপি
+                    </div>
+                  </div>
+                  <div className="mob-row-end" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div>
+                      <b>{d.amount ? tk(d.amount) : "—"}</b>
+                      {d.due !== null && d.due > 0 && <div className="small" style={{ color: "var(--danger)" }}>বাকি {tk(d.due)}</div>}
+                    </div>
+                    <Icon name="chevron" size={15} className="muted" />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
