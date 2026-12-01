@@ -481,8 +481,8 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   --shadow-lg: 0 14px 34px rgb(15 23 20 / 0.14);
   --radius: 18px;
   --radius-sm: 12px;
-  --font: var(--font-mob-sans), var(--font-bn), system-ui, -apple-system, sans-serif;
-  --mono: var(--font-mob-mono), ui-monospace, monospace;
+  --font: "Plus Jakarta Sans", var(--font-latin), var(--font-bn), system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
 
   min-height: 100dvh;
   background: var(--bg);
@@ -577,6 +577,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .mob-root .seg span { border: 0; background: transparent; color: var(--text-2); border-radius: 10px; min-height: 36px; padding: 6px 12px; }
 .mob-root .seg input:checked + span { background: var(--brand); color: #ffffff; border-color: transparent; box-shadow: var(--shadow); }
 .mob-root .link { color: var(--brand-text); }
+.mob-root .mono { font-family: var(--mono); }
 .mob-root .combo-list { background: var(--surface); border-color: var(--border-strong); border-radius: 14px; }
 .mob-root .combo-list li:hover { background: var(--surface-2); }
 .mob-root .totals { background: var(--surface-2); border-color: var(--border); border-radius: 14px; }
