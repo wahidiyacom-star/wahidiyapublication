@@ -241,6 +241,9 @@ export function PaymentsScreen({
           <div className="mob-rows">
             {recent.map((r) => (
               <button key={r.id} type="button" className="mob-row" onClick={() => openReceipt(r.id)}>
+                <span className={`mob-row-ic ${r.direction === "in" ? "is-ok" : "is-info"}`}>
+                  <Icon name="wallet" size={17} />
+                </span>
                 <div className="mob-row-main">
                   <div className="mob-row-title">
                     {r.party}
@@ -331,11 +334,15 @@ export function DuesScreen({ api, onNavigate }: { api: ApiClient; onNavigate: (t
             {rows.map((r) => (
               <div key={r.id} style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-                  <div>
-                    <div className="mob-row-title">{r.name}</div>
-                    <div className="mob-row-meta">
-                      {r.kind_label}{r.phone ? ` · ${r.phone}` : ""}
-                    </div>
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: 11, minWidth: 0 }}>
+                    <span className={`mob-row-ic ${r.balance > 0 ? "is-warn" : "is-info"}`} style={{ marginTop: 2 }}>
+                      <Icon name="users" size={17} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="mob-row-title">{r.name}</div>
+                      <div className="mob-row-meta">
+                        {r.kind_label}{r.phone ? ` · ${r.phone}` : ""}
+                      </div>
                     {(r.oldest || r.last_pay) && (
                       <div className="mob-row-meta">
                         {r.oldest ? `পুরনো বাকি: ${date(r.oldest)}` : ""}
@@ -343,6 +350,7 @@ export function DuesScreen({ api, onNavigate }: { api: ApiClient; onNavigate: (t
                         {r.last_pay ? `শেষ আদায়: ${date(r.last_pay)}` : ""}
                       </div>
                     )}
+                    </div>
                   </div>
                   <div className="mob-row-end">
                     <b style={{ color: r.balance > 0 ? "var(--warn)" : "var(--info)", fontSize: 15.5 }}>

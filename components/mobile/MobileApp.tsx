@@ -4,6 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { PWAInstallButton } from "@/components/PWAInstallButton";
 import { createApiClient, type ApiUser, type DocumentDetail, type MetaInfo, type OrgInfo } from "./api";
+import {
+  MOB_PALETTES,
+  MobileDrawer,
+  RibbonBottomNav,
+  type MobPalette,
+  type MobThemeMode,
+} from "./RibbonNav";
 import { DuesScreen, PaymentsScreen, ReportsScreen } from "./ScreensFinance";
 import { InvoicesScreen, POSScreen } from "./ScreensPOS";
 import { BooksScreen, DashboardScreen, PartiesScreen, type NavTarget } from "./ScreensPrimary";
@@ -19,11 +26,7 @@ const TAB_TITLES: Record<NavTarget["tab"], string> = {
   reports: "রিপোর্ট ও বিশ্লেষণ",
 };
 
-const LOGIN_SPINES: [number, string][] = [
-  [64, "#8a1c2b"], [84, "#3d4a3f"], [54, "#c9a227"], [92, "#2f3e5c"], [72, "#6b2737"],
-  [96, "#d8c3a5"], [60, "#4f3b2f"], [86, "#a33b2a"], [68, "#26302c"], [90, "#8a1c2b"],
-  [76, "#5d6b74"], [58, "#e7dccb"], [88, "#402a32"], [62, "#b85c38"], [80, "#323b4a"],
-];
+const VALID_PALETTES = new Set<MobPalette>(MOB_PALETTES.map((p) => p.id));
 
 function normalizeBaseUrl(raw: string): string {
   const v = raw.trim().replace(/\/+$/, "");
@@ -44,6 +47,9 @@ export function MobileApp() {
   const [baseInput, setBaseInput] = useState("/api/v1");
   const [showServerCfg, setShowServerCfg] = useState(false);
 
+  const [themeMode, setThemeMode] = useState<MobThemeMode>("light");
+  const [palette, setPalette] = useState<MobPalette>("emerald");
+
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<ApiUser | null>(null);
   const [org, setOrg] = useState<OrgInfo | null>(null);
@@ -56,7 +62,46 @@ export function MobileApp() {
 
   const [nav, setNav] = useState<NavTarget>({ tab: "home" });
   const [createdDoc, setCreatedDoc] = useState<DocumentDetail | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // অসংবেদনশীল ইউআই থিম ও প্যালেট পছন্দ সংরক্ষণ
+  useEffect(() => {
+    try {
+      const savedTheme = localStorage.getItem("mob_theme");
+      if (savedTheme === "dark" || savedTheme === "light") {
+        setThemeMode(savedTheme);
+      } else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
+        setThemeMode("dark");
+      }
+      const savedPalette = localStorage.getItem("mob_palette") as MobPalette | null;
+      if (savedPalette && VALID_PALETTES.has(savedPalette)) {
+        setPalette(savedPalette);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeMode((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem("mob_theme", next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const selectPalette = useCallback((next: MobPalette) => {
+    setPalette(next);
+    try {
+      localStorage.setItem("mob_palette", next);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const handleUnauthorized = useCallback(() => {
     setToken(null);
@@ -64,7 +109,7 @@ export function MobileApp() {
     setOrg(null);
     setMeta(null);
     setCreatedDoc(null);
-    setMoreOpen(false);
+    setDrawerOpen(false);
     setLoginErr("সেশনের মেয়াদ শেষ হয়েছে — আবার লগইন করুন।");
   }, []);
 
@@ -96,7 +141,7 @@ export function MobileApp() {
 
   const navigate = useCallback((target: NavTarget) => {
     setCreatedDoc(null);
-    setMoreOpen(false);
+    setDrawerOpen(false);
     setNav(target);
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
@@ -129,7 +174,7 @@ export function MobileApp() {
   };
 
   const logout = async () => {
-    setMoreOpen(false);
+    setDrawerOpen(false);
     try {
       await api.post("/auth/logout");
     } catch {
@@ -145,103 +190,139 @@ export function MobileApp() {
 
   if (!token || !user) {
     return (
-      <div className="mob-login">
-        <div className="card mob-login-card">
-          <div className="mob-login-hero">
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <div className="brand-mark has-logo" style={{ width: 42, height: 42, padding: 4 }}>
-                <img src="/app-logo.png" alt="আত-তুরাস ফাউন্ডেশন" />
-              </div>
-              <div>
-                <b style={{ display: "block", fontSize: 16.5, color: "#fff", lineHeight: 1.25 }}>আত-তুরাস ফাউন্ডেশন</b>
-                <span style={{ fontSize: 12.5, color: "var(--side-mute)" }}>স্টক ও বিক্রয় ব্যবস্থাপনা</span>
-              </div>
+      <div className="mob-root" data-theme={themeMode} data-palette={palette}>
+        <div className="mob-auth-page">
+          <div className="mob-auth-topbar">
+            <span className="small muted" style={{ fontWeight: 600 }}>মোবাইল POS</span>
+            <button
+              type="button"
+              className="mob-hit"
+              onClick={toggleTheme}
+              aria-label={themeMode === "dark" ? "হালকা মোড চালু করুন" : "ডার্ক মোড চালু করুন"}
+              title={themeMode === "dark" ? "হালকা মোড" : "ডার্ক মোড"}
+            >
+              <Icon name={themeMode === "dark" ? "sun" : "moon"} size={19} />
+            </button>
+          </div>
+
+          <div className="mob-auth-hero">
+            <div className="mob-auth-logo">
+              <img src="/app-logo.png" alt="আত-তুরাস ফাউন্ডেশন" />
             </div>
-            <p style={{ marginTop: 14, fontSize: 15.5, fontWeight: 600, color: "#fff", lineHeight: 1.35 }}>
-              প্রতিটি কপির হিসাব, এক জায়গায়।
-            </p>
-            <div className="mob-login-shelf" aria-hidden="true">
-              {LOGIN_SPINES.map(([h, c], i) => (
-                <i key={i} style={{ height: `${h}%`, background: c }} />
-              ))}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.25 }}>আত-তুরাস ফাউন্ডেশন</div>
+              <div style={{ fontSize: 13, color: "rgb(255 255 255 / 0.88)", marginTop: 3 }}>
+                প্রতিটি কপির হিসাব, এক জায়গায়
+              </div>
             </div>
           </div>
 
-          <div className="card-body stack" style={{ gap: 16 }}>
-            <div>
-              <h1 style={{ fontSize: 21, margin: 0 }}>স্বাগতম</h1>
-              <p className="small muted" style={{ marginTop: 2 }}>আপনার অ্যাকাউন্টে লগইন করুন</p>
-            </div>
-
-            {loginErr && (
-              <div className="alert alert-error" style={{ marginBottom: 0 }} role="alert">
-                <Icon name="alert" size={16} />
-                <span>{loginErr}</span>
-              </div>
-            )}
-
-            <form className="stack" style={{ gap: 14 }} onSubmit={submitLogin}>
-              <div className="field">
-                <label htmlFor="mob-email">ইমেইল</label>
-                <input
-                  id="mob-email"
-                  className="input"
-                  type="email"
-                  autoComplete="username"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@example.com"
-                />
-              </div>
-
-              <div className="field">
-                <label htmlFor="mob-pass">পাসওয়ার্ড</label>
-                <input
-                  id="mob-pass"
-                  className="input"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                />
-              </div>
-
+          <div className="mob-auth-features">
+            <div className="mob-auth-feat">
+              <div className="ic"><Icon name="send" size={18} /></div>
               <div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost"
-                  style={{ paddingInline: 4 }}
-                  onClick={() => setShowServerCfg((v) => !v)}
-                >
-                  <Icon name="settings" size={14} />
-                  {showServerCfg ? "সার্ভার ঠিকানা লুকান" : "অন্য সার্ভার / ডোমেইন ঠিকানা"}
-                </button>
-                {showServerCfg && (
-                  <div className="field" style={{ marginTop: 8 }}>
-                    <label htmlFor="mob-api">API Base URL</label>
-                    <input
-                      id="mob-api"
-                      className="input input-sm mono"
-                      value={baseInput}
-                      onChange={(e) => setBaseInput(e.target.value)}
-                      placeholder="https://your-app.vercel.app/api/v1"
-                    />
-                    <p className="hint">ডিফল্ট: /api/v1। অন্য লাইভ ডোমেইন থাকলে তার API ঠিকানা দিন।</p>
-                  </div>
-                )}
+                <b>দ্রুত বিক্রয় ও উপহার চালান</b>
+                <span>পার্টি অনুযায়ী স্বয়ংক্রিয় ছাড়, কুরিয়ার ও নগদ জমা</span>
+              </div>
+            </div>
+            <div className="mob-auth-feat">
+              <div className="ic"><Icon name="trending" size={18} /></div>
+              <div>
+                <b>লাইভ স্টক ও পার্টি খতিয়ান</b>
+                <span>লোকেশনভিত্তিক মজুদ ও পাওনা-দেনার তাৎক্ষণিক হিসাব</span>
+              </div>
+            </div>
+            <div className="mob-auth-feat">
+              <div className="ic"><Icon name="shield" size={18} /></div>
+              <div>
+                <b>বকেয়া আদায় ও WhatsApp রসিদ</b>
+                <span>এক ট্যাপে ছবি রসিদ তৈরি ও সরাসরি শেয়ার</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-body stack" style={{ gap: 14 }}>
+              <div>
+                <h1 style={{ fontSize: 20, margin: 0 }}>অ্যাকাউন্টে লগইন</h1>
+                <p className="small muted" style={{ marginTop: 2 }}>আপনার ইমেইল ও পাসওয়ার্ড দিয়ে প্রবেশ করুন</p>
               </div>
 
-              <button type="submit" className="btn btn-primary btn-block" style={{ minHeight: 44 }} disabled={loginBusy}>
-                {loginBusy ? "যাচাই হচ্ছে..." : "লগইন"}
-              </button>
-            </form>
+              {loginErr && (
+                <div className="alert alert-error" style={{ marginBottom: 0 }} role="alert">
+                  <Icon name="alert" size={16} />
+                  <span>{loginErr}</span>
+                </div>
+              )}
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-              <PWAInstallButton variant="inline" />
-              <a className="small link" href="/login">ওয়েব লগইন →</a>
+              <form className="stack" style={{ gap: 13 }} onSubmit={submitLogin}>
+                <div className="field">
+                  <label htmlFor="mob-email">ইমেইল</label>
+                  <input
+                    id="mob-email"
+                    className="input"
+                    type="email"
+                    autoComplete="username"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="admin@example.com"
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="mob-pass">পাসওয়ার্ড</label>
+                  <input
+                    id="mob-pass"
+                    className="input"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                  />
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    style={{ paddingInline: 4 }}
+                    onClick={() => setShowServerCfg((v) => !v)}
+                  >
+                    <Icon name="settings" size={14} />
+                    {showServerCfg ? "সার্ভার ঠিকানা লুকান" : "অন্য সার্ভার / ডোমেইন ঠিকানা"}
+                  </button>
+                  {showServerCfg && (
+                    <div className="field" style={{ marginTop: 8 }}>
+                      <label htmlFor="mob-api">API Base URL</label>
+                      <input
+                        id="mob-api"
+                        className="input input-sm mono"
+                        value={baseInput}
+                        onChange={(e) => setBaseInput(e.target.value)}
+                        placeholder="https://your-app.vercel.app/api/v1"
+                      />
+                      <p className="hint">ডিফল্ট: /api/v1। অন্য লাইভ ডোমেইন থাকলে তার API ঠিকানা দিন।</p>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-block"
+                  style={{ minHeight: 50, borderRadius: 16, fontSize: 15.5 }}
+                  disabled={loginBusy}
+                >
+                  {loginBusy ? "যাচাই হচ্ছে..." : "লগইন করুন"}
+                </button>
+              </form>
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+                <PWAInstallButton variant="inline" />
+                <a className="small link" href="/login">ওয়েব লগইন →</a>
+              </div>
             </div>
           </div>
         </div>
@@ -250,169 +331,91 @@ export function MobileApp() {
   }
 
   const pageTitle = nav.tab === "pos" && nav.type === "gift" ? "উপহার / সৌজন্য চালান" : TAB_TITLES[nav.tab];
-  const activeMore =
-    nav.tab === "invoices" ||
-    nav.tab === "payments" ||
-    nav.tab === "dues" ||
-    nav.tab === "reports" ||
-    (nav.tab === "pos" && nav.type === "gift");
 
   return (
-    <div className="mob-wrap">
-      <header className="mob-head no-print">
-        <div className="brand-mark has-logo" style={{ width: 32, height: 32, borderRadius: 8, padding: 3 }}>
-          <img src="/app-logo.png" alt="আত-তুরাস ফাউন্ডেশন" />
-        </div>
-        <div className="title">
-          <b>{pageTitle}</b>
-          <span>{org?.name || "আত-তুরাস ফাউন্ডেশন"}</span>
-        </div>
-        <button
-          type="button"
-          className="mob-hit"
-          onClick={() => setMoreOpen(true)}
-          aria-label="মেনু ও প্রোফাইল"
-          title="মেনু ও প্রোফাইল"
-        >
-          <Icon name="menu" size={19} />
-        </button>
-      </header>
-
-      <main className="mob-main">
-        {nav.tab === "home" && <DashboardScreen api={api} user={user} onNavigate={navigate} />}
-        {nav.tab === "books" && <BooksScreen api={api} />}
-        {nav.tab === "parties" && (
-          <PartiesScreen api={api} meta={meta} initialPartyId={nav.partyId} onNavigate={navigate} />
-        )}
-        {nav.tab === "pos" && (
-          <POSScreen
-            api={api}
-            initialType={nav.type ?? "dispatch"}
-            initialPartyId={nav.partyId}
-            onCreated={(doc) => {
-              setCreatedDoc(doc);
-              setNav({ tab: "invoices", docId: doc.id });
-            }}
-          />
-        )}
-        {nav.tab === "invoices" && (
-          <InvoicesScreen
-            api={api}
-            user={user}
-            org={org}
-            initialDocId={nav.docId}
-            initialDetail={createdDoc}
-            onNavigate={navigate}
-          />
-        )}
-        {nav.tab === "payments" && (
-          <PaymentsScreen
-            api={api}
-            org={org}
-            initialPartyId={nav.partyId}
-            initialDir={nav.dir ?? "in"}
-            initialDocId={nav.docId}
-          />
-        )}
-        {nav.tab === "dues" && <DuesScreen api={api} onNavigate={navigate} />}
-        {nav.tab === "reports" && <ReportsScreen api={api} />}
-      </main>
-
-      <nav className="mob-nav no-print" aria-label="প্রধান নেভিগেশন">
-        <button
-          type="button"
-          aria-current={nav.tab === "home" ? "page" : undefined}
-          onClick={() => navigate({ tab: "home" })}
-        >
-          <Icon name="dashboard" size={19} />
-          <span>হোম</span>
-        </button>
-        <button
-          type="button"
-          aria-current={nav.tab === "books" ? "page" : undefined}
-          onClick={() => navigate({ tab: "books" })}
-        >
-          <Icon name="book" size={19} />
-          <span>বই</span>
-        </button>
-        <button
-          type="button"
-          aria-current={nav.tab === "pos" && nav.type !== "gift" ? "page" : undefined}
-          onClick={() => navigate({ tab: "pos", type: "dispatch" })}
-        >
-          <Icon name="send" size={19} />
-          <span>বিক্রি</span>
-        </button>
-        <button
-          type="button"
-          aria-current={nav.tab === "parties" ? "page" : undefined}
-          onClick={() => navigate({ tab: "parties" })}
-        >
-          <Icon name="users" size={19} />
-          <span>পার্টি</span>
-        </button>
-        <button
-          type="button"
-          aria-current={moreOpen || activeMore ? "page" : undefined}
-          onClick={() => setMoreOpen((v) => !v)}
-        >
-          <Icon name="layers" size={19} />
-          <span>আরও</span>
-        </button>
-      </nav>
-
-      {moreOpen && (
-        <div className="mob-sheet no-print" onClick={() => setMoreOpen(false)}>
-          <div className="mob-sheet-box stack" style={{ gap: 12 }} onClick={(e) => e.stopPropagation()}>
-            <div className="mob-handle" aria-hidden="true" />
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <b style={{ fontSize: 16 }}>{user.name}</b>
-                <div className="small muted">
-                  {user.email} · {user.role === "admin" ? "অ্যাডমিন" : "স্টাফ"}
-                </div>
-              </div>
-              <button type="button" className="mob-hit" style={{ color: "var(--text)" }} onClick={() => setMoreOpen(false)} aria-label="বন্ধ করুন">
-                <Icon name="x" size={18} />
-              </button>
-            </div>
-
-            <div className="mob-menu-grid">
-              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "pos", type: "gift" })}>
-                <span className="ic"><Icon name="gift" size={18} /></span>
-                উপহার চালান
-              </button>
-              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "invoices" })}>
-                <span className="ic"><Icon name="file" size={18} /></span>
-                সব চালান
-              </button>
-              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "payments", dir: "in" })}>
-                <span className="ic"><Icon name="wallet" size={18} /></span>
-                আদায় ও পরিশোধ
-              </button>
-              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "dues" })}>
-                <span className="ic"><Icon name="receipt" size={18} /></span>
-                বকেয়া তালিকা
-              </button>
-              <button type="button" className="mob-menu-tile" onClick={() => navigate({ tab: "reports" })}>
-                <span className="ic"><Icon name="chart" size={18} /></span>
-                রিপোর্ট ও স্টক
-              </button>
-              <a className="mob-menu-tile" href="/">
-                <span className="ic"><Icon name="arrow" size={18} /></span>
-                ওয়েব ভার্সন
-              </a>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-              <PWAInstallButton variant="inline" />
-              <button type="button" className="btn btn-sm btn-danger" onClick={logout}>
-                <Icon name="logout" size={15} />লগআউট
-              </button>
-            </div>
+    <div className="mob-root" data-theme={themeMode} data-palette={palette}>
+      <div className="mob-wrap">
+        <header className="mob-head no-print">
+          <button
+            type="button"
+            className="mob-hit"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="মেনু খুলুন"
+            title="মেনু"
+          >
+            <Icon name="menu" size={21} />
+          </button>
+          <div className="title">
+            <b>{pageTitle}</b>
+            <span>{org?.name || "আত-তুরাস ফাউন্ডেশন"}</span>
           </div>
-        </div>
-      )}
+          <button
+            type="button"
+            className="mob-hit"
+            onClick={toggleTheme}
+            aria-label={themeMode === "dark" ? "হালকা মোড চালু করুন" : "ডার্ক মোড চালু করুন"}
+            title={themeMode === "dark" ? "হালকা মোড" : "ডার্ক মোড"}
+          >
+            <Icon name={themeMode === "dark" ? "sun" : "moon"} size={19} />
+          </button>
+        </header>
+
+        <main className="mob-main">
+          {nav.tab === "home" && <DashboardScreen api={api} user={user} onNavigate={navigate} />}
+          {nav.tab === "books" && <BooksScreen api={api} />}
+          {nav.tab === "parties" && (
+            <PartiesScreen api={api} meta={meta} initialPartyId={nav.partyId} onNavigate={navigate} />
+          )}
+          {nav.tab === "pos" && (
+            <POSScreen
+              api={api}
+              initialType={nav.type ?? "dispatch"}
+              initialPartyId={nav.partyId}
+              onCreated={(doc) => {
+                setCreatedDoc(doc);
+                setNav({ tab: "invoices", docId: doc.id });
+              }}
+            />
+          )}
+          {nav.tab === "invoices" && (
+            <InvoicesScreen
+              api={api}
+              user={user}
+              org={org}
+              initialDocId={nav.docId}
+              initialDetail={createdDoc}
+              onNavigate={navigate}
+            />
+          )}
+          {nav.tab === "payments" && (
+            <PaymentsScreen
+              api={api}
+              org={org}
+              initialPartyId={nav.partyId}
+              initialDir={nav.dir ?? "in"}
+              initialDocId={nav.docId}
+            />
+          )}
+          {nav.tab === "dues" && <DuesScreen api={api} onNavigate={navigate} />}
+          {nav.tab === "reports" && <ReportsScreen api={api} />}
+        </main>
+
+        <RibbonBottomNav activeTab={nav.tab} onNavigate={navigate} />
+
+        <MobileDrawer
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          user={user}
+          org={org}
+          nav={nav}
+          themeMode={themeMode}
+          palette={palette}
+          onToggleTheme={toggleTheme}
+          onSelectPalette={selectPalette}
+          onNavigate={navigate}
+          onLogout={logout}
+        />
+      </div>
     </div>
   );
 }

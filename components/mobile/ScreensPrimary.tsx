@@ -182,21 +182,81 @@ export function DashboardScreen({
 
   return (
     <div className="stack" style={{ gap: 16 }}>
-      <div className="mob-hero">
-        <div>
-          <h1>{greet}, {firstName}</h1>
-          {summary ? (
-            <p>
-              আজকের নিট বিক্রি <b>{tk(summary.sales_today)}</b> · আদায় <b>{tk(summary.collected_today)}</b>
-            </p>
-          ) : (
-            <p>দৈনিক স্টক ও বিক্রয় সারসংক্ষেপ</p>
-          )}
+      <section className="mob-hero-card">
+        <div className="mob-hero-top">
+          <div>
+            <div className="mob-hero-kicker">{greet}, {firstName} · এ মাসের নিট বিক্রি</div>
+            <div className="mob-hero-val">{summary ? tk(summary.sales_month) : "লোড হচ্ছে..."}</div>
+          </div>
+          <button
+            type="button"
+            className="mob-hero-refresh"
+            onClick={load}
+            disabled={loading}
+            aria-label="হিসাব রিফ্রেশ করুন"
+            title="রিফ্রেশ"
+          >
+            <Icon name="refresh" size={18} />
+          </button>
         </div>
-        <button type="button" className="btn btn-sm" onClick={load} disabled={loading} aria-label="রিফ্রেশ করুন">
-          <Icon name="refresh" size={14} />রিফ্রেশ
-        </button>
-      </div>
+
+        <div className="mob-hero-tiles">
+          <button
+            type="button"
+            className="mob-hero-tile"
+            onClick={() => onNavigate({ tab: "pos", type: "dispatch" })}
+          >
+            <div>
+              <div className="tl">আজকের বিক্রি</div>
+              <div className="tv">{summary ? tk(summary.sales_today) : "—"}</div>
+            </div>
+            <Icon name="plus" size={17} />
+          </button>
+          <button
+            type="button"
+            className="mob-hero-tile"
+            onClick={() => onNavigate({ tab: "payments", dir: "in" })}
+          >
+            <div>
+              <div className="tl">আজকের আদায়</div>
+              <div className="tv">{summary ? tk(summary.collected_today) : "—"}</div>
+            </div>
+            <Icon name="wallet" size={17} />
+          </button>
+        </div>
+
+        <div className="mob-hero-subtiles">
+          <button type="button" className="mob-hero-sub" onClick={() => onNavigate({ tab: "dues" })}>
+            <div className="tl">বাজারে পাওনা</div>
+            <div className="tv" style={{ color: "#bdf2df" }}>{summary ? tk(summary.receivable) : "—"}</div>
+          </button>
+          <button type="button" className="mob-hero-sub" onClick={() => onNavigate({ tab: "payments", dir: "out" })}>
+            <div className="tl">আমাদের দেনা</div>
+            <div className="tv" style={{ color: "#ffe0b2" }}>{summary ? tk(summary.payable) : "—"}</div>
+          </button>
+        </div>
+
+        {summary && (
+          <div className="mob-hero-foot">
+            <span>মজুদ: <b>{num(summary.copies)}</b> কপি · {num(summary.titles)}টি বই</span>
+            <button
+              type="button"
+              onClick={() => onNavigate({ tab: "books" })}
+              style={{
+                border: 0,
+                background: "transparent",
+                color: summary.low_stock > 0 ? "#ffe0b2" : "#bdf2df",
+                fontWeight: 600,
+                fontSize: 12,
+                cursor: "pointer",
+                padding: 0,
+              }}
+            >
+              {summary.low_stock > 0 ? `${num(summary.low_stock)}টি রি-অর্ডার দরকার →` : "সব স্টক স্বাভাবিক →"}
+            </button>
+          </div>
+        )}
+      </section>
 
       {err && (
         <div className="alert alert-error" style={{ marginBottom: 0 }} role="alert">
@@ -205,18 +265,30 @@ export function DashboardScreen({
         </div>
       )}
 
-      <div className="mob-quick">
-        <button type="button" className="mob-quick-btn is-primary" onClick={() => onNavigate({ tab: "pos", type: "dispatch" })}>
-          <Icon name="plus" size={18} />
-          <span>নতুন বিক্রয়</span>
+      <div className="mob-strip" role="region" aria-label="দ্রুত কাজ">
+        <button type="button" className="mob-strip-card is-accent" onClick={() => onNavigate({ tab: "pos", type: "dispatch" })}>
+          <span className="mob-strip-ic"><Icon name="plus" size={17} /></span>
+          <b>নতুন বিক্রয়</b>
         </button>
-        <button type="button" className="mob-quick-btn" onClick={() => onNavigate({ tab: "payments", dir: "in" })}>
-          <Icon name="wallet" size={18} />
-          <span>টাকা আদায়</span>
+        <button type="button" className="mob-strip-card" onClick={() => onNavigate({ tab: "payments", dir: "in" })}>
+          <span className="mob-strip-ic"><Icon name="wallet" size={17} /></span>
+          <b>টাকা আদায়</b>
         </button>
-        <button type="button" className="mob-quick-btn" onClick={() => onNavigate({ tab: "pos", type: "gift" })}>
-          <Icon name="gift" size={18} />
-          <span>উপহার চালান</span>
+        <button type="button" className="mob-strip-card" onClick={() => onNavigate({ tab: "pos", type: "gift" })}>
+          <span className="mob-strip-ic"><Icon name="gift" size={17} /></span>
+          <b>উপহার চালান</b>
+        </button>
+        <button type="button" className="mob-strip-card" onClick={() => onNavigate({ tab: "invoices" })}>
+          <span className="mob-strip-ic"><Icon name="file" size={17} /></span>
+          <b>সব চালান</b>
+        </button>
+        <button type="button" className="mob-strip-card" onClick={() => onNavigate({ tab: "dues" })}>
+          <span className="mob-strip-ic"><Icon name="receipt" size={17} /></span>
+          <b>বকেয়া তালিকা</b>
+        </button>
+        <button type="button" className="mob-strip-card" onClick={() => onNavigate({ tab: "reports" })}>
+          <span className="mob-strip-ic"><Icon name="chart" size={17} /></span>
+          <b>রিপোর্ট ও স্টক</b>
         </button>
       </div>
 
@@ -234,24 +306,9 @@ export function DashboardScreen({
             <div className="val">{tk(summary.stock_cost_value)}</div>
             <div className="sub">মুদ্রিত মূল্যে {tk(summary.stock_mrp_value)}</div>
           </div>
-          <button type="button" className="card mob-kpi" onClick={() => onNavigate({ tab: "reports" })}>
-            <div className="label"><Icon name="send" size={14} />এ মাসের বিক্রি</div>
-            <div className="val">{tk(summary.sales_month)}</div>
-            <div className="sub">আজকের বিক্রি {tk(summary.sales_today)}</div>
-          </button>
-          <button type="button" className="card mob-kpi" onClick={() => onNavigate({ tab: "dues" })}>
-            <div className="label"><Icon name="receipt" size={14} />বাজারে পাওনা</div>
-            <div className="val" style={{ color: "var(--warn)" }}>{tk(summary.receivable)}</div>
-            <div className="sub">বকেয়া তালিকা দেখুন →</div>
-          </button>
-          <button type="button" className="card mob-kpi" onClick={() => onNavigate({ tab: "payments", dir: "out" })}>
-            <div className="label"><Icon name="send" size={14} />আমাদের দেনা</div>
-            <div className="val" style={{ color: "var(--info)" }}>{tk(summary.payable)}</div>
-            <div className="sub">প্রেস ও উৎপাদক</div>
-          </button>
           <button
             type="button"
-            className={`card mob-kpi ${summary.low_stock > 0 ? "is-alert" : ""}`}
+            className="card mob-kpi"
             onClick={() => onNavigate({ tab: "books" })}
           >
             <div className="label"><Icon name="alert" size={14} />রি-অর্ডার দরকার</div>
@@ -263,83 +320,100 @@ export function DashboardScreen({
         </div>
       ) : null}
 
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>সাম্প্রতিক চালান</h2>
-            <p>সর্বশেষ পোস্ট হওয়া লেনদেন</p>
-          </div>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onNavigate({ tab: "invoices" })}>
-            সব দেখুন <Icon name="arrow" size={14} />
-          </button>
-        </div>
-        {recentDocs.length === 0 ? (
-          <div className="card-body small muted">এখনো কোনো চালান নেই।</div>
-        ) : (
-          <div className="mob-rows">
-            {recentDocs.map((d) => {
-              const dt = isDocType(d.type) ? DOC_TYPES[d.type].short : d.type;
-              return (
-                <button
-                  key={d.id}
-                  type="button"
-                  className="mob-row"
-                  onClick={() => onNavigate({ tab: "invoices", docId: d.id })}
-                >
-                  <div className="mob-row-main">
-                    <div className="mob-row-title">
-                      <span className="mono">{d.doc_no}</span>
-                      <span className="muted" style={{ fontWeight: 400 }}> · {dt}</span>
-                      {d.status === "void" && <span style={{ color: "var(--danger)", marginLeft: 6, fontSize: 12 }}>বাতিল</span>}
-                    </div>
-                    <div className="mob-row-meta">
-                      {d.party ?? "—"} · {date(d.doc_date)} · {num(d.copies)} কপি
-                    </div>
-                  </div>
-                  <div className="mob-row-end" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <div>
-                      <b>{d.amount ? tk(d.amount) : "—"}</b>
-                      {d.due !== null && d.due > 0 && (
-                        <div className="small" style={{ color: "var(--danger)" }}>বাকি {tk(d.due)}</div>
-                      )}
-                    </div>
-                    <Icon name="chevron" size={15} className="muted" />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {lowBooks.length > 0 && (
+      <div className="mob-dash-grid">
         <section className="card">
           <div className="card-head">
             <div>
-              <h2>রি-অর্ডার সতর্কতা</h2>
-              <p>স্টক নির্ধারিত লেভেলে বা নিচে নেমেছে</p>
+              <h2>সাম্প্রতিক চালান</h2>
+              <p>সর্বশেষ পোস্ট হওয়া লেনদেন</p>
             </div>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => onNavigate({ tab: "books" })}>
-              সব বই <Icon name="arrow" size={14} />
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => onNavigate({ tab: "invoices" })}>
+              সব দেখুন <Icon name="arrow" size={14} />
             </button>
           </div>
-          <div className="mob-rows">
-            {lowBooks.map((b) => (
-              <button key={b.id} type="button" className="mob-row" onClick={() => onNavigate({ tab: "books" })}>
-                <div className="mob-row-main">
-                  <div className="mob-row-title">{b.title}</div>
-                  <div className="mob-row-meta">{b.author} · রি-অর্ডার লেভেল {num(b.reorder_level)}</div>
-                </div>
-                <div className="mob-row-end">
-                  <b style={{ color: b.stock <= 0 ? "var(--danger)" : "var(--warn)", fontSize: 15 }}>
-                    {num(b.stock)} কপি
-                  </b>
-                </div>
-              </button>
-            ))}
-          </div>
+          {recentDocs.length === 0 ? (
+            <div className="card-body small muted">এখনো কোনো চালান নেই।</div>
+          ) : (
+            <div className="mob-rows">
+              {recentDocs.map((d) => {
+                const dt = isDocType(d.type) ? DOC_TYPES[d.type].short : d.type;
+                const icClass =
+                  d.status === "void"
+                    ? "is-danger"
+                    : d.type === "gift"
+                      ? "is-warn"
+                      : d.type === "return"
+                        ? "is-info"
+                        : "is-ok";
+                const icName = d.type === "gift" ? "gift" : d.type === "dispatch" ? "send" : "file";
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className="mob-row"
+                    onClick={() => onNavigate({ tab: "invoices", docId: d.id })}
+                  >
+                    <span className={`mob-row-ic ${icClass}`}>
+                      <Icon name={icName} size={17} />
+                    </span>
+                    <div className="mob-row-main">
+                      <div className="mob-row-title">
+                        <span className="mono">{d.doc_no}</span>
+                        <span className="muted" style={{ fontWeight: 400 }}> · {dt}</span>
+                        {d.status === "void" && <span style={{ color: "var(--danger)", marginLeft: 6, fontSize: 12 }}>বাতিল</span>}
+                      </div>
+                      <div className="mob-row-meta">
+                        {d.party ?? "—"} · {date(d.doc_date)} · {num(d.copies)} কপি
+                      </div>
+                    </div>
+                    <div className="mob-row-end" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div>
+                        <b>{d.amount ? tk(d.amount) : "—"}</b>
+                        {d.due !== null && d.due > 0 && (
+                          <div className="small" style={{ color: "var(--danger)" }}>বাকি {tk(d.due)}</div>
+                        )}
+                      </div>
+                      <Icon name="chevron" size={15} className="muted" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
-      )}
+
+        {lowBooks.length > 0 && (
+          <section className="card">
+            <div className="card-head">
+              <div>
+                <h2>রি-অর্ডার সতর্কতা</h2>
+                <p>স্টক নির্ধারিত লেভেলে বা নিচে নেমেছে</p>
+              </div>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => onNavigate({ tab: "books" })}>
+                সব বই <Icon name="arrow" size={14} />
+              </button>
+            </div>
+            <div className="mob-rows">
+              {lowBooks.map((b) => (
+                <button key={b.id} type="button" className="mob-row" onClick={() => onNavigate({ tab: "books" })}>
+                  <span className={`mob-row-ic ${b.stock <= 0 ? "is-danger" : "is-warn"}`}>
+                    <Icon name="book" size={17} />
+                  </span>
+                  <div className="mob-row-main">
+                    <div className="mob-row-title">{b.title}</div>
+                    <div className="mob-row-meta">{b.author} · রি-অর্ডার {num(b.reorder_level)}</div>
+                  </div>
+                  <div className="mob-row-end">
+                    <b style={{ color: b.stock <= 0 ? "var(--danger)" : "var(--warn)", fontSize: 15 }}>
+                      {num(b.stock)} কপি
+                    </b>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
@@ -440,9 +514,19 @@ export function BooksScreen({ api }: { api: ApiClient }) {
           </div>
         ) : (
           <div className="mob-rows">
-            {books.map((b) => (
-              <button key={b.id} type="button" className="mob-row" onClick={() => openBook(b.id)}>
-                <div className="mob-row-main">
+            {books.map((b) => {
+              const icClass =
+                b.stock <= 0
+                  ? "is-danger"
+                  : b.reorder_level > 0 && b.stock <= b.reorder_level
+                    ? "is-warn"
+                    : "is-ok";
+              return (
+                <button key={b.id} type="button" className="mob-row" onClick={() => openBook(b.id)}>
+                  <span className={`mob-row-ic ${icClass}`}>
+                    <Icon name="book" size={17} />
+                  </span>
+                  <div className="mob-row-main">
                   <div className="mob-row-title">
                     {b.title}
                     {!b.active && <span className="muted small" style={{ marginLeft: 6 }}>· আর্কাইভ</span>}
@@ -470,7 +554,8 @@ export function BooksScreen({ api }: { api: ApiClient }) {
                   <Icon name="chevron" size={15} className="muted" />
                 </div>
               </button>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
@@ -788,9 +873,14 @@ export function PartiesScreen({
           </div>
         ) : (
           <div className="mob-rows">
-            {parties.map((p) => (
-              <button key={p.id} type="button" className="mob-row" onClick={() => openParty(p.id)}>
-                <div className="mob-row-main">
+            {parties.map((p) => {
+              const icClass = p.balance > 0 ? "is-warn" : p.balance < 0 ? "is-info" : "";
+              return (
+                <button key={p.id} type="button" className="mob-row" onClick={() => openParty(p.id)}>
+                  <span className={`mob-row-ic ${icClass}`}>
+                    <Icon name="users" size={17} />
+                  </span>
+                  <div className="mob-row-main">
                   <div className="mob-row-title">{p.name}</div>
                   <div className="mob-row-meta">
                     {kinds[p.kind] ?? p.kind}
@@ -808,7 +898,8 @@ export function PartiesScreen({
                   <Icon name="chevron" size={15} className="muted" />
                 </div>
               </button>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

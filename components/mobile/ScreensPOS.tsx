@@ -560,7 +560,7 @@ export function POSScreen({
         </div>
       </section>
 
-      <button type="submit" className="btn btn-primary btn-block" style={{ minHeight: 48, fontSize: 15.5 }} disabled={submitting || lines.length === 0}>
+      <button type="submit" className="btn btn-primary btn-block" style={{ minHeight: 50, borderRadius: 16, fontSize: 15.5 }} disabled={submitting || lines.length === 0}>
         {submitting ? "সেভ হচ্ছে..." : isGift ? `উপহার চালান সেভ করুন (${num(totalCopies)} কপি)` : `বিক্রয় চালান সেভ করুন · ${tk(previewPayable)}`}
       </button>
 
@@ -929,8 +929,20 @@ export function InvoicesScreen({
           <div className="mob-rows">
             {items.map((d) => {
               const dt = isDocType(d.type) ? DOC_TYPES[d.type].short : d.type;
+              const icClass =
+                d.status === "void"
+                  ? "is-danger"
+                  : d.type === "gift"
+                    ? "is-warn"
+                    : d.type === "return"
+                      ? "is-info"
+                      : "is-ok";
+              const icName = d.type === "gift" ? "gift" : d.type === "dispatch" ? "send" : "file";
               return (
                 <button key={d.id} type="button" className="mob-row" onClick={() => openDoc(d.id)}>
+                  <span className={`mob-row-ic ${icClass}`}>
+                    <Icon name={icName} size={17} />
+                  </span>
                   <div className="mob-row-main">
                     <div className="mob-row-title">
                       <span className="mono">{d.doc_no}</span>
