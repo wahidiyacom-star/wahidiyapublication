@@ -944,3 +944,13 @@ button.mob-kpi:active { transform: scale(0.985); }
 .due-pick { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
 .due-pick > span { flex: 1; }
 .due-pick:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+
+/* খরচ: খাত বাছাই ও টাকার ঘর */
+.cat-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.cat-pick button { display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface, transparent); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
+.cat-pick button:hover { border-color: var(--brand); }
+.cat-pick button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.exp-amount { font-size: 20px; font-weight: 700; }
+.cat-bar { height: 8px; border-radius: 99px; background: var(--border); overflow: hidden; margin: 5px 0 3px; }
+.cat-bar > span { display: block; height: 100%; background: var(--brand); border-radius: inherit; }

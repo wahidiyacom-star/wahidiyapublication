@@ -13,6 +13,7 @@ const NAV = [
   { href: "/books", label: "বই ও স্টক", icon: "book" },
   { href: "/documents", label: "চালান ও লেনদেন", icon: "file" },
   { href: "/payments", label: "আদায় ও পরিশোধ", icon: "wallet" },
+  { href: "/expenses", label: "খরচ", icon: "receipt" },
   { href: "/parties", label: "পার্টি ও হিসাব", icon: "users" },
   { href: "/locations", label: "লোকেশন", icon: "pin" },
   { href: "/reports", label: "রিপোর্ট", icon: "chart" },

@@ -25,6 +25,7 @@ export type NavTarget =
   | { tab: "invoices"; docId?: number }
   | { tab: "payments"; partyId?: number; dir?: "in" | "out"; docId?: number }
   | { tab: "dues" }
+  | { tab: "expenses" }
   | { tab: "reports" };
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";

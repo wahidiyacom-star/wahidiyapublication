@@ -177,6 +177,9 @@ export function MobileDrawer({
             <button type="button" className={`mob-drawer-item ${isNavActive("dues") ? "is-active" : ""}`} onClick={() => onNavigate({ tab: "dues" })}>
               <Icon name="receipt" size={18} /><span>বকেয়া ও দেনা তালিকা</span>
             </button>
+            <button type="button" className={`mob-drawer-item ${isNavActive("expenses") ? "is-active" : ""}`} onClick={() => onNavigate({ tab: "expenses" })}>
+              <Icon name="layers" size={18} /><span>খরচ (Expenses)</span>
+            </button>
             <button type="button" className={`mob-drawer-item ${isNavActive("reports") ? "is-active" : ""}`} onClick={() => onNavigate({ tab: "reports" })}>
               <Icon name="chart" size={18} /><span>রিপোর্ট ও বিশ্লেষণ</span>
             </button>
