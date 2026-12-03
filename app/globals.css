@@ -954,3 +954,12 @@ button.mob-kpi:active { transform: scale(0.985); }
 .exp-amount { font-size: 20px; font-weight: 700; }
 .cat-bar { height: 8px; border-radius: 99px; background: var(--border); overflow: hidden; margin: 5px 0 3px; }
 .cat-bar > span { display: block; height: 100%; background: var(--brand); border-radius: inherit; }
+
+/* নগদ প্রবাহ বিবরণী */
+.cf-table td { padding: 9px 16px; }
+.cf-table .cf-head td { background: var(--surface-2); font-weight: 700; padding-top: 12px; }
+.cf-table .cf-ind { padding-left: 28px; }
+.cf-table .cf-ind2 { padding-left: 44px; }
+.cf-table .cf-sub td { font-weight: 700; border-top: 1px solid var(--border); }
+.cf-table .cf-strong td { font-weight: 700; }
+.cf-table .cf-total td { font-weight: 800; font-size: 16px; border-top: 2px solid var(--text); border-bottom: 3px double var(--text); }

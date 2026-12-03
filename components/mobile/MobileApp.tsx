@@ -15,6 +15,7 @@ import { DuesScreen, PaymentsScreen, ReportsScreen } from "./ScreensFinance";
 import { InvoicesScreen, POSScreen } from "./ScreensPOS";
 import { BooksScreen, DashboardScreen, PartiesScreen, type NavTarget } from "./ScreensPrimary";
 import { ExpensesScreen } from "./ExpensesScreen";
+import { CashFlowScreen } from "./CashFlowScreen";
 
 const TAB_TITLES: Record<NavTarget["tab"], string> = {
   home: "ড্যাশবোর্ড",
@@ -25,6 +26,7 @@ const TAB_TITLES: Record<NavTarget["tab"], string> = {
   payments: "আদায় ও পরিশোধ",
   dues: "বকেয়া তালিকা",
   expenses: "খরচ",
+  cashflow: "নগদ প্রবাহ",
   reports: "রিপোর্ট ও বিশ্লেষণ",
 };
 
@@ -400,6 +402,7 @@ export function MobileApp() {
           )}
           {nav.tab === "dues" && <DuesScreen api={api} onNavigate={navigate} />}
           {nav.tab === "expenses" && <ExpensesScreen api={api} isAdmin={user?.role === "admin"} />}
+          {nav.tab === "cashflow" && <CashFlowScreen api={api} />}
           {nav.tab === "reports" && <ReportsScreen api={api} />}
         </main>
 

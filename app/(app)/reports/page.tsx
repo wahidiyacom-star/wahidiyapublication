@@ -42,6 +42,7 @@ export default async function Reports({ searchParams }: { searchParams: SearchPa
       <div style={{ marginBottom: 14, overflowX: "auto" }}>
         <nav className="tabs" aria-label="রিপোর্ট">
           {TABS.map((t) => <Link key={t.key} href={`/reports?r=${t.key}`} aria-current={r === t.key ? "page" : undefined}>{t.label}</Link>)}
+          <Link href="/cashflow">নগদ প্রবাহ</Link>
         </nav>
       </div>
       {r === "stock" ? <StockTab location={location} cat={cat} producer={producer} />
