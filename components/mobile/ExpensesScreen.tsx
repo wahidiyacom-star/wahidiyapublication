@@ -143,14 +143,14 @@ export function ExpensesScreen({ api, isAdmin }: { api: ApiClient; isAdmin: bool
       {ok && <div className="alert alert-ok"><Icon name="check" size={17} /><span>{ok}</span></div>}
 
       <form className="card" onSubmit={submit}>
-        <div className="card-head"><div><h2>নতুন খরচ</h2><p>খাত বেছে টাকা লিখুন</p></div></div>
+        <div className="card-head"><div><h2>নতুন খরচ</h2><p>খাত বেছে নিয়ে টাকা লিখুন</p></div></div>
         <div className="card-body stack" style={{ gap: 12 }}>
-          <div className="cat-pick" role="radiogroup" aria-label="খরচের খাত">
-            {cats.filter((c) => c.active).map((c) => (
-              <button key={c.id} type="button" role="radio" aria-checked={cat === c.id} className={cat === c.id ? "on" : ""} onClick={() => setCat(c.id)}>
-                {cat === c.id && <Icon name="check" size={13} />}{c.name}
-              </button>
-            ))}
+          <div className="field">
+            <label htmlFor="m_exp_cat">খরচের খাত<span className="req">*</span></label>
+            <select className="select" id="m_exp_cat" value={cat || ""} onChange={(e) => setCat(Number(e.target.value) || 0)}>
+              <option value="" disabled>খাত বেছে নিন…</option>
+              {cats.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
           </div>
           <div className="field">
             <label htmlFor="m_exp_amt">টাকা ৳<span className="req">*</span></label>

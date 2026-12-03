@@ -30,33 +30,29 @@ export function ExpenseForm({ action, categories, initial, today, defaultCat, de
 
   return (
     <ActionForm action={action}>
-      <input type="hidden" name="category_id" value={cat || ""} />
       <input type="hidden" name="_again" ref={again} defaultValue="" />
       <section className="card">
         <div className="card-body form-grid">
-          <div className="field col-12">
-            <label>খরচের খাত<span className="req">*</span></label>
-            <div className="cat-pick" role="radiogroup" aria-label="খরচের খাত">
-              {shown.map((c) => (
-                <button key={c.id} type="button" role="radio" aria-checked={cat === c.id}
-                  className={cat === c.id ? "on" : ""} onClick={() => setCat(c.id)}>
-                  {cat === c.id && <Icon name="check" size={14} />}{c.name}{!c.active && <span className="muted small"> (বন্ধ)</span>}
-                </button>
-              ))}
-            </div>
-            <p className="hint">খাত না পেলে অ্যাডমিন <Link className="link" href="/expenses/categories">খাত পাতা</Link> থেকে নতুন খাত যোগ করতে পারেন।</p>
+          <div className="field col-4">
+            <label htmlFor="category_id">খরচের খাত<span className="req">*</span></label>
+            <select className="select" id="category_id" name="category_id" required value={cat || ""}
+              onChange={(e) => setCat(Number(e.target.value) || 0)} autoFocus={!initial && !cat}>
+              <option value="" disabled>খাত বেছে নিন…</option>
+              {shown.map((c) => <option key={c.id} value={c.id}>{c.name}{c.active ? "" : " (বন্ধ)"}</option>)}
+            </select>
+            <p className="hint">খাত না পেলে অ্যাডমিন <Link className="link" href="/expenses/categories">খাত পাতা</Link> থেকে যোগ করতে পারেন।</p>
           </div>
           <div className="field col-4">
             <label htmlFor="amount">টাকা ৳<span className="req">*</span></label>
             <input className="input num exp-amount" id="amount" name="amount" type="number" min={0.01} step="0.01" required
-              inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus={!initial} />
+              inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus={!initial && !!cat} />
           </div>
           <div className="field col-4">
             <label htmlFor="exp_date">তারিখ<span className="req">*</span></label>
             <input className="input" id="exp_date" name="exp_date" type="date" max={today} required
               defaultValue={initial?.exp_date ?? defaultDate ?? today} />
           </div>
-          <div className="field col-4">
+          <div className="field col-6">
             <label htmlFor="method">মাধ্যম</label>
             <select className="select" id="method" name="method" defaultValue={initial?.method ?? "cash"}>
               {Object.entries(PAY_METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -70,7 +66,7 @@ export function ExpenseForm({ action, categories, initial, today, defaultCat, de
             <label htmlFor="reference">ভাউচার / TrxID <span className="muted small">(ঐচ্ছিক)</span></label>
             <input className="input" id="reference" name="reference" maxLength={80} defaultValue={initial?.reference ?? ""} />
           </div>
-          <div className="field col-12">
+          <div className="field col-6">
             <label htmlFor="note">নোট / বিবরণ</label>
             <input className="input" id="note" name="note" maxLength={300} defaultValue={initial?.note ?? ""} placeholder="যেমন: নভেম্বর মাসের ভাড়া, ২০টি কার্টন" />
           </div>
