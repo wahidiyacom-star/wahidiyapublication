@@ -1,5 +1,7 @@
 import { ActionForm } from "@/components/ActionForm";
+import { Icon } from "@/components/Icon";
 import { Field, PageHeader } from "@/components/ui";
+import { sp, type SearchParams } from "@/lib/constants";
 import { addUser, changePassword, setUserActive } from "@/lib/actions/users";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
@@ -10,8 +12,10 @@ import { OrgForm } from "./OrgForm";
 
 export const metadata = { title: "সেটিংস" };
 
-export default async function Settings() {
+export default async function Settings({ searchParams }: { searchParams: SearchParams }) {
   const me = await requireUser();
+  const s = await searchParams;
+  const deletedName = sp(s.user_deleted);
   const org = await getOrg();
   const audit = me.role === "admin"
     ? await query<{ id: number; at: string; action: string; document_id: number; doc_no: string | null; reason: string | null; user_name: string | null; exists: boolean }>(
@@ -22,7 +26,7 @@ export default async function Settings() {
     : [];
   const users = me.role === "admin"
     ? await query<{ id: number; name: string; email: string; role: string; active: boolean; created_at: string }>(
-        `select id, name, email, role, active, created_at from users order by active desc, name`)
+        `select id, name, email, role, active, created_at from users where deleted_at is null order by active desc, name`)
     : [];
 
   return (
@@ -41,6 +45,11 @@ export default async function Settings() {
       </section>
       <div className="grid-main">
         <div className="stack">
+          {me.role === "admin" && deletedName && (
+            <div className="alert alert-ok"><Icon name="check" size={17} /><span>
+              <b>{deletedName}</b>-কে মুছে ফেলা হয়েছে।{sp(s.kept) ? " তাঁর লেখা পুরনো চালান ও রেকর্ডে নাম থেকে যাবে; লগইন চিরতরে বন্ধ।" : ""}
+            </span></div>
+          )}
           {me.role === "admin" && (
             <section className="card">
               <div className="card-head"><div><h2>ব্যবহারকারী</h2><p>স্টাফ চালান লিখতে পারেন; শুধু অ্যাডমিন চালান বাতিল ও রেকর্ড মুছতে পারেন</p></div></div>
@@ -54,11 +63,14 @@ export default async function Settings() {
                         <td><span className={`badge plain ${u.role === "admin" ? "tone-move" : "tone-neutral"}`}>{u.role === "admin" ? "অ্যাডমিন" : "স্টাফ"}</span>{!u.active && <span className="badge plain tone-danger" style={{ marginLeft: 6 }}>বন্ধ</span>}</td>
                         <td className="nowrap hide-sm">{date(u.created_at)}</td>
                         <td className="num">
-                          {u.id !== me.id && (
-                            <form action={setUserActive.bind(null, u.id, !u.active)}>
-                              <button className="btn btn-sm btn-ghost" type="submit">{u.active ? "অ্যাক্সেস বন্ধ" : "আবার চালু"}</button>
-                            </form>
-                          )}
+                          <div style={{ display: "inline-flex", gap: 6, justifyContent: "flex-end" }}>
+                            <Link className="btn btn-sm" href={`/settings/users/${u.id}`}><Icon name="edit" size={14} />এডিট</Link>
+                            {u.id !== me.id && (
+                              <form action={setUserActive.bind(null, u.id, !u.active)}>
+                                <button className="btn btn-sm btn-ghost" type="submit">{u.active ? "অ্যাক্সেস বন্ধ" : "আবার চালু"}</button>
+                              </form>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
