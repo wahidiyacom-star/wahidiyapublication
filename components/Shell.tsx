@@ -10,7 +10,8 @@ import { initials } from "@/lib/format";
 
 const NAV = [
   { href: "/", label: "ড্যাশবোর্ড", icon: "dashboard" },
-  { href: "/books", label: "বই ও স্টক", icon: "book" },
+  { href: "/books", label: "বই (আইটেম)", icon: "book" },
+  { href: "/stock", label: "স্টক", icon: "layers" },
   { href: "/documents", label: "চালান ও লেনদেন", icon: "file" },
   { href: "/payments", label: "আদায় ও পরিশোধ", icon: "wallet" },
   { href: "/expenses", label: "খরচ", icon: "receipt" },

@@ -1,19 +1,19 @@
 import Link from "next/link";
 import { AutoSubmitSelect } from "@/components/ClientBits";
 import { Icon } from "@/components/Icon";
-import { Empty, PageHeader, Pager, StockBadge } from "@/components/ui";
+import { Empty, PageHeader, Pager } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { num, price } from "@/lib/format";
 import { PAGE_SIZE, sp, type SearchParams } from "@/lib/constants";
 import { producerOptions } from "@/lib/queries";
 
-export const metadata = { title: "বই ও স্টক" };
+export const metadata = { title: "বই (আইটেম)" };
 
 export default async function Books({ searchParams }: { searchParams: SearchParams }) {
   await requireUser();
   const s = await searchParams;
-  const f = { q: sp(s.q), cat: sp(s.cat), stock: sp(s.stock), show: sp(s.show), producer: sp(s.producer) };
+  const f = { q: sp(s.q), cat: sp(s.cat), show: sp(s.show), producer: sp(s.producer) };
   const page = Math.max(1, Number(sp(s.page)) || 1);
 
   const where: string[] = [];
@@ -23,35 +23,38 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
   if (f.q) add("(b.title ilike ? or b.author ilike ? or b.isbn ilike ? or b.translator ilike ?)", `%${f.q}%`);
   if (f.cat) add("b.category = ?", f.cat);
   if (f.producer) add("b.producer_id = ?::int", f.producer);
-  if (f.stock === "low") where.push("b.reorder_level > 0 and coalesce(st.qty,0) <= b.reorder_level and coalesce(st.qty,0) > 0");
-  if (f.stock === "out") where.push("coalesce(st.qty,0) <= 0");
-  if (f.stock === "in") where.push("coalesce(st.qty,0) > 0");
   const w = where.length ? `where ${where.join(" and ")}` : "";
-  const base = `from books b left join (select book_id, sum(qty)::int as qty from stock_balance group by 1) st on st.book_id = b.id
-                left join parties pr on pr.id = b.producer_id ${w}`;
+  const base = `from books b left join parties pr on pr.id = b.producer_id ${w}`;
 
   const [rows, count, cats, producers] = await Promise.all([
-    query<{ id: number; title: string; author: string; isbn: string | null; category: string | null; format: string; mrp: number; reorder_level: number; qty: number; active: boolean; producer: string | null; sale_rate: number; wholesale_rate: number }>(
-      `select b.id, b.title, b.author, b.isbn, b.category, b.format, b.mrp::float8 as mrp, b.reorder_level, b.active, pr.name as producer, b.sale_rate::float8 as sale_rate, b.wholesale_rate::float8 as wholesale_rate,
-              coalesce(st.qty, 0)::int as qty
+    query<{ id: number; title: string; author: string; isbn: string | null; category: string | null; format: string; mrp: number; cost: number; active: boolean; producer: string | null; sale_rate: number; wholesale_rate: number }>(
+      `select b.id, b.title, b.author, b.isbn, b.category, b.format, b.mrp::float8 as mrp, b.cost::float8 as cost, b.active, pr.name as producer, b.sale_rate::float8 as sale_rate, b.wholesale_rate::float8 as wholesale_rate
        ${base} order by b.title limit ${PAGE_SIZE} offset ${(page - 1) * PAGE_SIZE}`, params),
-    query<{ n: number; copies: number }>(`select count(*)::int as n, coalesce(sum(st.qty),0)::int as copies ${base}`, params),
+    query<{ n: number; archived: number; cats: number; avg_mrp: number }>(
+      `select count(*)::int as n, count(*) filter (where not b.active)::int as archived,
+              count(distinct b.category)::int as cats, coalesce(avg(b.mrp), 0)::float8 as avg_mrp ${base}`, params),
     query<{ category: string }>(`select distinct category from books where category is not null order by 1`),
     producerOptions(),
   ]);
   const total = count[0]?.n ?? 0;
-  const filtered = Boolean(f.q || f.cat || f.stock || f.show || f.producer);
+  const filtered = Boolean(f.q || f.cat || f.show || f.producer);
+  const c = count[0];
 
   return (
     <>
       <PageHeader
-        title="বই ও স্টক"
-        sub={`${num(total)}টি টাইটেল · ${num(count[0]?.copies ?? 0)} কপি মজুদ`}
+        title="বই (আইটেম)"
+        sub="প্রকাশিত টাইটেলের তালিকা — নাম, লেখক, দাম ও দর। মজুদ ও IN/OUT দেখতে স্টক পাতা।"
         actions={<>
-          <Link className="btn" href="/reports?r=stock"><Icon name="download" size={16} />স্টক রিপোর্ট</Link>
+          <Link className="btn" href="/stock"><Icon name="layers" size={16} />স্টক দেখুন</Link>
           <Link className="btn btn-primary" href="/books/new"><Icon name="plus" size={16} />নতুন বই</Link>
         </>}
       />
+      <div className="stats">
+        <div className="card stat"><div className="label">মোট টাইটেল</div><div className="value">{num(total)}</div><div className="foot">{f.show === "all" ? `আর্কাইভ ${num(c?.archived ?? 0)}টি` : "সক্রিয় বই"}</div></div>
+        <div className="card stat"><div className="label">ক্যাটাগরি</div><div className="value">{num(c?.cats ?? 0)}</div><div className="foot">এই তালিকায়</div></div>
+        <div className="card stat"><div className="label">গড় মুদ্রিত মূল্য</div><div className="value">{price(c?.avg_mrp ?? 0)}</div><div className="foot">প্রতি বই</div></div>
+      </div>
       <section className="card">
         <form className="toolbar" role="search">
           <div className="grow input-icon">
@@ -68,12 +71,6 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
               {producers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </AutoSubmitSelect>
           )}
-          <AutoSubmitSelect className="select" name="stock" defaultValue={f.stock} aria-label="স্টক অবস্থা">
-            <option value="">সব স্টক অবস্থা</option>
-            <option value="in">মজুদ আছে</option>
-            <option value="low">কম স্টক</option>
-            <option value="out">স্টক শেষ</option>
-          </AutoSubmitSelect>
           <AutoSubmitSelect className="select" name="show" defaultValue={f.show} aria-label="সক্রিয়">
             <option value="">সক্রিয় বই</option>
             <option value="all">আর্কাইভসহ সব</option>
@@ -92,7 +89,7 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
           <div className="table-wrap">
             <table className="responsive">
               <thead>
-                <tr><th>বই</th><th>ISBN</th><th>ক্যাটাগরি</th><th className="num">মুদ্রিত মূল্য</th><th className="num">খুচরা দর</th><th className="num">পাইকারী দর</th><th className="num">মজুদ</th><th>অবস্থা</th></tr>
+                <tr><th>বই</th><th>ISBN</th><th>ক্যাটাগরি</th><th className="num">মুদ্রিত মূল্য</th><th className="num">খুচরা দর</th><th className="num">পাইকারী দর</th><th className="num">উৎপাদন খরচ</th><th /></tr>
               </thead>
               <tbody>
                 {rows.map((b) => (
@@ -108,8 +105,8 @@ export default async function Books({ searchParams }: { searchParams: SearchPara
                     <td className="num hide-sm">{price(b.mrp)}</td>
                     <td className="num hide-sm">{price(b.sale_rate)}</td>
                     <td className="num hide-sm">{price(b.wholesale_rate)}</td>
-                    <td className="num"><b>{num(b.qty)}</b></td>
-                    <td><StockBadge qty={b.qty} reorder={b.reorder_level} /></td>
+                    <td className="num hide-sm">{price(b.cost)}</td>
+                    <td className="nowrap"><Link className="btn btn-sm btn-ghost" href={`/stock/${b.id}`} title="স্টক ও IN/OUT"><Icon name="layers" size={14} />স্টক</Link></td>
                   </tr>
                 ))}
               </tbody>

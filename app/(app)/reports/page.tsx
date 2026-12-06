@@ -78,7 +78,16 @@ async function StockTab({ location, cat, producer }: { location: string; cat: st
   ]);
   const totalCopies = rows.reduce((a, b) => a + b.total, 0);
   const totalValue = rows.reduce((a, b) => a + b.value, 0);
+  const outCount = rows.filter((b) => b.total <= 0).length;
+  const topLoc = locs.map((l, i) => ({ name: l.name, q: rows.reduce((a, b) => a + b.byLoc[i], 0) })).sort((a, b) => b.q - a.q)[0];
   return (
+    <>
+    <div className="stats">
+      <div className="card stat"><div className="label">টাইটেল</div><div className="value">{num(rows.length)}</div><div className="foot">স্টক শেষ {num(outCount)}টি</div></div>
+      <div className="card stat"><div className="label">মোট মজুদ</div><div className="value">{num(totalCopies)}</div><div className="foot">কপি · {num(locs.length)}টি লোকেশন</div></div>
+      <div className="card stat"><div className="label">মজুদের মূল্য</div><div className="value">{tk(totalValue)}</div><div className="foot">উৎপাদন খরচে</div></div>
+      <div className="card stat"><div className="label">সবচেয়ে বেশি মজুদ</div><div className="value" style={{ fontSize: 20 }}>{topLoc?.name ?? "—"}</div><div className="foot">{topLoc ? `${num(topLoc.q)} কপি` : ""}</div></div>
+    </div>
     <section className="card">
       <form className="toolbar">
         <input type="hidden" name="r" value="stock" />
@@ -100,7 +109,7 @@ async function StockTab({ location, cat, producer }: { location: string; cat: st
             <tbody>
               {rows.map((b) => (
                 <tr key={b.id}>
-                  <td><Link className="row-link" href={`/books/${b.id}`}><div className="title">{b.title}</div><div className="meta">{b.author}{b.isbn ? ` · ${b.isbn}` : ""}</div></Link></td>
+                  <td><Link className="row-link" href={`/stock/${b.id}`}><div className="title">{b.title}</div><div className="meta">{b.author}{b.isbn ? ` · ${b.isbn}` : ""}</div></Link></td>
                   {b.byLoc.map((q, i) => <td key={i} className="num" style={{ color: q === 0 ? "var(--text-3)" : undefined }}>{num(q)}</td>)}
                   {locs.length > 1 && <td className="num"><b>{num(b.total)}</b></td>}
                   <td className="num">{tk(b.value)}</td>
@@ -119,6 +128,7 @@ async function StockTab({ location, cat, producer }: { location: string; cat: st
         </div>
       )}
     </section>
+    </>
   );
 }
 
@@ -165,7 +175,16 @@ async function SalesTab({ from, to, producer }: { from: string; to: string; prod
 async function PartiesTab({ from, to }: { from: string; to: string }) {
   const rows = await partyReport(from, to);
   const max = Math.max(1, ...rows.map((r) => r.out_value - r.ret_value));
+  const t = rows.reduce((a, r) => ({ sold: a.sold + r.sold, ret: a.ret + r.returned, out: a.out + r.out_value, retV: a.retV + r.ret_value }), { sold: 0, ret: 0, out: 0, retV: 0 });
+  const top = rows[0];
   return (
+    <>
+    <div className="stats">
+      <div className="card stat"><div className="label">পার্টি</div><div className="value">{num(rows.length)}</div><div className="foot">এই সময়ে কেনাবেচা করেছেন</div></div>
+      <div className="card stat"><div className="label">নিট কপি</div><div className="value">{num(t.sold - t.ret)}</div><div className="foot">প্রেরণ {num(t.sold)} · ফেরত {num(t.ret)}</div></div>
+      <div className="card stat"><div className="label">নিট বিক্রয়</div><div className="value">{tk(t.out - t.retV)}</div><div className="foot">ফেরত বাদে {t.sold ? `· ফেরত হার ${Math.round((t.ret / t.sold) * 100)}%` : ""}</div></div>
+      <div className="card stat"><div className="label">শীর্ষ পার্টি</div><div className="value" style={{ fontSize: 20 }}>{top?.name ?? "—"}</div><div className="foot">{top ? tk(top.out_value - top.ret_value) : ""}</div></div>
+    </div>
     <section className="card">
       <RangeForm r="parties" from={from} to={to} />
       {rows.length === 0 ? <Empty icon="users" title="এই সময়ে কোনো বিক্রয় নেই" /> : (
@@ -187,10 +206,12 @@ async function PartiesTab({ from, to }: { from: string; to: string }) {
                 );
               })}
             </tbody>
+            <tfoot><tr><td>মোট</td><td className="num hide-sm">{num(t.sold)}</td><td className="num hide-sm">{num(t.ret)}</td><td className="num">{t.sold ? `${Math.round((t.ret / t.sold) * 100)}%` : "—"}</td><td className="num">{tk(t.out - t.retV)}</td><td className="hide-sm" /></tr></tfoot>
           </table>
         </div>
       )}
     </section>
+    </>
   );
 }
 
@@ -232,8 +253,15 @@ async function DuesTab() {
       )}
     </section>
   );
+  const old = rec.filter((r) => r.oldest && (Date.now() - new Date(r.oldest).getTime()) / 86400000 > 30);
   return (
     <>
+      <div className="stats">
+        <div className="card stat"><div className="label">মোট পাওনা</div><div className="value" style={{ color: "var(--ok)" }}>{tk(sum(rec))}</div><div className="foot">{num(rec.length)} পার্টির কাছে</div></div>
+        <div className="card stat"><div className="label">মোট দেনা</div><div className="value" style={{ color: "var(--danger)" }}>{tk(sum(pay))}</div><div className="foot">{num(pay.length)} পার্টিকে দিতে হবে</div></div>
+        <div className="card stat"><div className="label">নিট অবস্থান</div><div className="value">{sum(rec) - sum(pay) < 0 ? "−" : ""}{tk(Math.abs(sum(rec) - sum(pay)))}</div><div className="foot">পাওনা − দেনা</div></div>
+        <div className="card stat"><div className="label">৩০ দিনের পুরনো বাকি</div><div className="value" style={{ color: old.length ? "var(--danger)" : undefined }}>{tk(sum(old))}</div><div className="foot">{num(old.length)} পার্টি</div></div>
+      </div>
       {table(rec, "পাওনা — পার্টির কাছে আমাদের টাকা", "in")}
       {table(pay, "দেনা — পার্টিকে আমাদের দিতে হবে", "out")}
       <p className="hint">{balanceLabel(1)}: বিক্রয়, ফেরত, আদায় ও মওকুফের পর বাকি। উৎপাদকের দেনা = তাঁদের যে বই অন্যের কাছে বিক্রি বা উপহার হয়েছে, তার গুদামজাত মূল্য, পরিশোধ বাদে।</p>

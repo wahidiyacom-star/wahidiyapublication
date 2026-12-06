@@ -2,11 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/ClientBits";
 import { Icon } from "@/components/Icon";
-import { Empty, PageHeader, StockBadge, TypeBadge } from "@/components/ui";
+import { PageHeader, StockBadge } from "@/components/ui";
 import { deleteBook, setBookActive } from "@/lib/actions/books";
 import { requireUser } from "@/lib/auth";
 import { one, query } from "@/lib/db";
-import { date, num, price, tk } from "@/lib/format";
+import { num, price, tk } from "@/lib/format";
 import { LOCATION_KINDS, sp, type SearchParams } from "@/lib/constants";
 
 export const metadata = { title: "বইয়ের বিবরণ" };
@@ -16,7 +16,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   const id = Number((await params).id);
   const err = sp((await searchParams).err);
   if (!Number.isInteger(id)) notFound();
-  const [b, stock, totals, moves] = await Promise.all([
+  const [b, stock, totals] = await Promise.all([
     one(`select b.*, b.mrp::float8 as mrp, b.cost::float8 as cost, b.sale_rate::float8 as sale_rate,
                 b.sale_discount::float8 as sale_discount,
                 b.wholesale_rate::float8 as wholesale_rate, b.wholesale_discount::float8 as wholesale_discount, p.name as producer_name
@@ -34,10 +34,6 @@ export default async function BookPage({ params, searchParams }: { params: Promi
                        filter (where d.type in ('dispatch','return')), 0)::float8 as revenue
          from document_lines l join documents d on d.id = l.document_id
         where l.book_id = $1 and d.status = 'posted'`, [id]),
-    query<{ document_id: number; doc_no: string; doc_date: string; type: string; location: string; party: string | null; delta: number }>(
-      `select m.document_id, m.doc_no, m.doc_date, m.type, lo.name as location, p.name as party, m.delta::int as delta
-         from stock_moves m join locations lo on lo.id = m.location_id left join parties p on p.id = m.party_id
-        where m.book_id = $1 order by m.doc_date desc, m.document_id desc limit 60`, [id]),
   ]);
   if (!b) notFound();
   const total = stock.reduce((a, s) => a + s.qty, 0);
@@ -46,7 +42,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   return (
     <>
       <PageHeader
-        crumbs={[{ href: "/books", label: "বই ও স্টক" }]}
+        crumbs={[{ href: "/books", label: "বই (আইটেম)" }]}
         title={<>{b.title} {!b.active && <span className="badge plain tone-neutral" style={{ verticalAlign: "middle" }}>আর্কাইভ</span>}</>}
         sub={`${b.author}${b.translator ? ` · ${b.translator}` : ""}${b.edition ? ` · ${b.edition}` : ""}`}
         actions={<>
@@ -66,42 +62,19 @@ export default async function BookPage({ params, searchParams }: { params: Promi
       <div className="grid-main">
         <div className="stack">
           <section className="card">
-            <div className="card-head"><h2>লোকেশনভিত্তিক মজুদ</h2></div>
+            <div className="card-head"><div><h2>স্টক ও IN/OUT ইতিহাস</h2><p>লোকেশনভিত্তিক মজুদ ও প্রতিটি লেনদেন</p></div></div>
             <div className="card-body">
-              {stock.length === 0 ? <p className="muted">কোনো লোকেশন নেই।</p> : (
-                <div className="loc-grid">
-                  {stock.map((s) => (
-                    <div className="loc-card" key={s.id}>
-                      <div className="small muted">{LOCATION_KINDS[s.kind]}</div>
-                      <div style={{ fontWeight: 600 }}>{s.name}</div>
-                      <div className="q" style={{ color: s.qty < 0 ? "var(--danger)" : undefined }}>{num(s.qty)}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
-          <section className="card">
-            <div className="card-head"><div><h2>স্টক নড়াচড়ার ইতিহাস</h2><p>সর্বশেষ ৬০টি</p></div></div>
-            {moves.length === 0 ? <Empty icon="file" title="এখনো কোনো লেনদেন নেই" /> : (
-              <div className="table-wrap">
-                <table className="responsive">
-                  <thead><tr><th>তারিখ</th><th>চালান</th><th>ধরন</th><th>লোকেশন</th><th>পার্টি</th><th className="num">পরিমাণ</th></tr></thead>
-                  <tbody>
-                    {moves.map((m, i) => (
-                      <tr key={`${m.document_id}-${i}`}>
-                        <td className="nowrap">{date(m.doc_date)}</td>
-                        <td className="hide-sm"><Link className="link mono" href={`/documents/${m.document_id}`}>{m.doc_no}</Link></td>
-                        <td><TypeBadge type={m.type} /></td>
-                        <td>{m.location}</td>
-                        <td className="hide-sm">{m.party ?? "—"}</td>
-                        <td className="num" style={{ fontWeight: 600, color: m.delta > 0 ? "var(--ok)" : "var(--danger)" }}>{m.delta > 0 ? "+" : "−"}{num(Math.abs(m.delta))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="loc-grid">
+                {stock.filter((x) => x.qty !== 0).map((x) => (
+                  <div className="loc-card" key={x.id}>
+                    <div className="small muted">{LOCATION_KINDS[x.kind]}</div>
+                    <div style={{ fontWeight: 600 }}>{x.name}</div>
+                    <div className="q" style={{ color: x.qty < 0 ? "var(--danger)" : undefined }}>{num(x.qty)}</div>
+                  </div>
+                ))}
               </div>
-            )}
+              <Link className="btn btn-primary" style={{ marginTop: 12 }} href={`/stock/${id}`}><Icon name="layers" size={16} />পুরো IN/OUT ইতিহাস দেখুন</Link>
+            </div>
           </section>
         </div>
 
